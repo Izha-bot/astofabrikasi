@@ -1,0 +1,9 @@
+{
+  "name": "astofabrikasi/portal",
+  "description": "Portal manajemen fabrikasi Asto Fabrikasi",
+  "type": "project",
+  "require": {
+    "dompdf/dompdf": "^3.1.6",
+    "phpoffice/phpspreadsheet": "^5.8.1"
+  }
+}

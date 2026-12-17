@@ -1,0 +1,44 @@
+# ==========================================
+# Dependensi
+# ==========================================
+/vendor/
+/node_modules/
+
+# ==========================================
+# Konfigurasi Sensitif & Lingkungan Lokal
+# ==========================================
+.env
+.env.local
+.env.backup
+.env.production
+.env.*.local
+/storage/*.key
+auth.json
+
+# ==========================================
+# Cache & Log
+# ==========================================
+*.log
+error_log
+/bootstrap/cache/*.php
+/storage/framework/cache/data/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/storage/logs/*
+!.gitkeep
+/.phpunit.cache
+/public/hot
+
+# ==========================================
+# Sistem Operasi & Editor / IDE
+# ==========================================
+.DS_Store
+Thumbs.db
+Desktop.ini
+/.vscode/
+/.idea/
+*.swp
+*.swo
+*~
+
+# Catatan: /public/build sengaja TIDAK diabaikan agar aset CSS/JS hasil kompilasi tetap ikut ter-push ke cPanel.
