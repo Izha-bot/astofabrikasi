@@ -6,6 +6,7 @@ class RequestModel
     public function __construct()
     {
         $this->db = new Database();
+        Security::ensureRequestImageColumns($this->db->getConnection());
     }
 
     public function getLastInsertId(): int
@@ -76,8 +77,8 @@ class RequestModel
 
     public function addRequest($data)
     {
-        $cols = ['month', 'description', 'qty', 'keperluan', 'lokasi', 'request_by_knrp', 'photo'];
-        $vals = [':month', ':description', ':qty', ':keperluan', ':lokasi', ':request_by_knrp', ':photo'];
+        $cols = ['month', 'description', 'qty', 'keperluan', 'lokasi', 'request_by_knrp', 'photo', 'result_photo'];
+        $vals = [':month', ':description', ':qty', ':keperluan', ':lokasi', ':request_by_knrp', ':photo', ':result_photo'];
 
         $status = !empty($data['status']) ? Security::normalizeStatus($data['status']) : 'Diajukan';
         if ($status) {
@@ -107,6 +108,7 @@ class RequestModel
         $this->db->bind('lokasi', $data['lokasi']);
         $this->db->bind('request_by_knrp', $data['request_by_knrp']);
         $this->db->bind('photo', $data['photo'] ?? null);
+        $this->db->bind('result_photo', $data['result_photo'] ?? null);
 
         if ($status) {
             $this->db->bind('status', $status);
@@ -123,6 +125,9 @@ class RequestModel
 
     public function updateRequest($data)
     {
+        $hasNewPhoto = !empty($data['photo']);
+        $removePhoto = !$hasNewPhoto && !empty($data['remove_photo']);
+
         $query = "UPDATE fabrication_request
                   SET month = :month,
                       description = :description,
@@ -130,8 +135,10 @@ class RequestModel
                       keperluan = :keperluan,
                       lokasi = :lokasi";
 
-        if (!empty($data['photo'])) {
+        if ($hasNewPhoto) {
             $query .= ", photo = :photo";
+        } elseif ($removePhoto) {
+            $query .= ", photo = NULL";
         }
 
         $query .= " WHERE id = :id AND request_by_knrp = :knrp";
@@ -142,7 +149,7 @@ class RequestModel
         $this->db->bind('qty', max(1, (int) ($data['qty'] ?? 1)), Database::PARAM_INT);
         $this->db->bind('keperluan', $data['keperluan']);
         $this->db->bind('lokasi', $data['lokasi']);
-        if (!empty($data['photo'])) {
+        if ($hasNewPhoto) {
             $this->db->bind('photo', $data['photo']);
         }
         $this->db->bind('id', (int) $data['id'], Database::PARAM_INT);
@@ -152,7 +159,7 @@ class RequestModel
 
     public function checkStatus($id, $knrp)
     {
-        $this->db->query("SELECT id, status, photo FROM fabrication_request WHERE id = :id AND request_by_knrp = :knrp");
+        $this->db->query("SELECT id, status, photo, result_photo FROM fabrication_request WHERE id = :id AND request_by_knrp = :knrp");
         $this->db->bind('id', (int) $id, Database::PARAM_INT);
         $this->db->bind('knrp', $knrp);
         return $this->db->single();
@@ -277,8 +284,13 @@ class RequestModel
         $this->db->bind('id', (int) $id, Database::PARAM_INT);
         $ok = $this->db->execute();
 
-        if ($ok && !empty($existing['photo'])) {
-            Security::deleteFile($existing['photo']);
+        if ($ok) {
+            if (!empty($existing['photo'])) {
+                Security::deleteFile($existing['photo']);
+            }
+            if (!empty($existing['result_photo'])) {
+                Security::deleteFile($existing['result_photo']);
+            }
         }
         return $ok;
     }
@@ -308,18 +320,70 @@ class RequestModel
 
     public function updatePhoto($id, $photo)
     {
+        return $this->updatePhotos($id, ['photo' => $photo]);
+    }
+
+    public function updateResultPhoto($id, ?string $resultPhoto)
+    {
+        return $this->updatePhotos($id, ['result_photo' => $resultPhoto]);
+    }
+
+    /**
+     * Memperbarui atau menghapus foto Request (`photo`) dan foto hasil pengerjaan (`result_photo`)
+     * secara independen tanpa saling menimpa atau menghapus satu sama lain.
+     */
+    public function updatePhotos($id, array $options): bool
+    {
         $existing = $this->getById($id);
-        $this->db->query("UPDATE fabrication_request SET photo = :photo WHERE id = :id");
-        $this->db->bind('photo', $photo);
+        if (!$existing) {
+            return false;
+        }
+
+        $newPhoto = $options['photo'] ?? null;
+        $removePhoto = ($newPhoto === null) && !empty($options['remove_photo']);
+        $newResultPhoto = $options['result_photo'] ?? null;
+        $removeResultPhoto = ($newResultPhoto === null) && !empty($options['remove_result_photo']);
+
+        $sets = [];
+        if ($newPhoto !== null) {
+            $sets[] = "photo = :photo";
+        } elseif ($removePhoto) {
+            $sets[] = "photo = NULL";
+        }
+
+        if ($newResultPhoto !== null) {
+            $sets[] = "result_photo = :result_photo";
+        } elseif ($removeResultPhoto) {
+            $sets[] = "result_photo = NULL";
+        }
+
+        if (empty($sets)) {
+            return true;
+        }
+
+        $query = "UPDATE fabrication_request SET " . implode(', ', $sets) . " WHERE id = :id";
+        $this->db->query($query);
+        if ($newPhoto !== null) {
+            $this->db->bind('photo', $newPhoto);
+        }
+        if ($newResultPhoto !== null) {
+            $this->db->bind('result_photo', $newResultPhoto);
+        }
         $this->db->bind('id', (int) $id, Database::PARAM_INT);
         $ok = $this->db->execute();
-        if ($ok && $existing && !empty($existing['photo']) && $existing['photo'] !== $photo) {
-            Security::deleteFile($existing['photo']);
+
+        if ($ok) {
+            if (($newPhoto !== null || $removePhoto) && !empty($existing['photo']) && $existing['photo'] !== $newPhoto) {
+                Security::deleteFile($existing['photo']);
+            }
+            if (($newResultPhoto !== null || $removeResultPhoto) && !empty($existing['result_photo']) && $existing['result_photo'] !== $newResultPhoto) {
+                Security::deleteFile($existing['result_photo']);
+            }
         }
         return $ok;
     }
 
-    public function adminUpdate($id, $data, $photo = null, ?string $actorKnrp = null)
+    public function adminUpdate($id, $data, $photo = null, ?string $actorKnrp = null, array $imageOptions = [])
     {
         $existing = $this->getById($id);
         if (!$existing) {
@@ -328,6 +392,11 @@ class RequestModel
 
         $welderId = isset($data['welder_id']) && (int) $data['welder_id'] > 0 ? (int) $data['welder_id'] : null;
         $status = Security::normalizeStatus($data['status'] ?? $existing['status']) ?? $existing['status'];
+
+        $newPhoto = $imageOptions['photo'] ?? $photo;
+        $removePhoto = ($newPhoto === null) && !empty($imageOptions['remove_photo']);
+        $newResultPhoto = $imageOptions['result_photo'] ?? null;
+        $removeResultPhoto = ($newResultPhoto === null) && !empty($imageOptions['remove_result_photo']);
 
         $query = "UPDATE fabrication_request
                   SET month = :month,
@@ -349,8 +418,16 @@ class RequestModel
             $query .= ", close_date = COALESCE(close_date, CURRENT_TIMESTAMP)";
         }
 
-        if ($photo !== null) {
+        if ($newPhoto !== null) {
             $query .= ", photo = :photo";
+        } elseif ($removePhoto) {
+            $query .= ", photo = NULL";
+        }
+
+        if ($newResultPhoto !== null) {
+            $query .= ", result_photo = :result_photo";
+        } elseif ($removeResultPhoto) {
+            $query .= ", result_photo = NULL";
         }
 
         $query .= " WHERE id = :id";
@@ -370,15 +447,23 @@ class RequestModel
             $this->db->bind('verified_by', $actorKnrp);
         }
 
-        if ($photo !== null) {
-            $this->db->bind('photo', $photo);
+        if ($newPhoto !== null) {
+            $this->db->bind('photo', $newPhoto);
+        }
+        if ($newResultPhoto !== null) {
+            $this->db->bind('result_photo', $newResultPhoto);
         }
 
         $this->db->bind('id', (int) $id, Database::PARAM_INT);
         $ok = $this->db->execute();
 
-        if ($ok && $photo !== null && !empty($existing['photo']) && $existing['photo'] !== $photo) {
-            Security::deleteFile($existing['photo']);
+        if ($ok) {
+            if (($newPhoto !== null || $removePhoto) && !empty($existing['photo']) && $existing['photo'] !== $newPhoto) {
+                Security::deleteFile($existing['photo']);
+            }
+            if (($newResultPhoto !== null || $removeResultPhoto) && !empty($existing['result_photo']) && $existing['result_photo'] !== $newResultPhoto) {
+                Security::deleteFile($existing['result_photo']);
+            }
         }
 
         return $ok;

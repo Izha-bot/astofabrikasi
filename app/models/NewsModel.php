@@ -88,6 +88,7 @@ class NewsModel
 
         $uniqueSlug = $this->ensureUniqueSlug($data['slug'], (int) $id);
         $newThumb = $data['thumbnail'] ?? null;
+        $removeThumb = ($newThumb === null) && !empty($data['remove_thumbnail']);
 
         $query = "UPDATE news SET
                   title = :title,
@@ -95,8 +96,13 @@ class NewsModel
                   category = :category,
                   summary = :summary,
                   content = :content,
-                  status = :status,
-                  thumbnail = COALESCE(:thumbnail, thumbnail)";
+                  status = :status";
+
+        if ($newThumb !== null) {
+            $query .= ", thumbnail = :thumbnail";
+        } elseif ($removeThumb) {
+            $query .= ", thumbnail = NULL";
+        }
 
         if ($data['status'] === 'Published') {
             $query .= ", published_at = COALESCE(published_at, CURRENT_TIMESTAMP)";
@@ -111,11 +117,13 @@ class NewsModel
         $this->db->bind('summary', $data['summary']);
         $this->db->bind('content', $data['content']);
         $this->db->bind('status', $data['status']);
-        $this->db->bind('thumbnail', $newThumb);
+        if ($newThumb !== null) {
+            $this->db->bind('thumbnail', $newThumb);
+        }
         $this->db->bind('id', (int) $id, Database::PARAM_INT);
 
         $ok = $this->db->execute();
-        if ($ok && $newThumb !== null && !empty($existing['thumbnail']) && $existing['thumbnail'] !== $newThumb) {
+        if ($ok && ($newThumb !== null || $removeThumb) && !empty($existing['thumbnail']) && $existing['thumbnail'] !== $newThumb) {
             Security::deleteFile($existing['thumbnail']);
         }
         return $ok;

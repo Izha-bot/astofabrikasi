@@ -39,7 +39,7 @@ class Security
     public static function storeImage($file, string $uploadDir, ?string &$error = null, int $maxSize = 5242880): ?string
     {
         $error = null;
-        $allowedDirs = ['uploads', 'uploads/news', 'assets/img/welders'];
+        $allowedDirs = ['uploads', 'uploads/requests', 'uploads/results', 'uploads/news', 'assets/img/welders'];
         $relativeDir = trim(str_replace(['..', '\\'], ['', '/'], $uploadDir), '/');
 
         if (!in_array($relativeDir, $allowedDirs, true)) {
@@ -166,8 +166,37 @@ class Security
             return false;
         }
         $clean = ltrim(str_replace(['..', '\\'], ['', '/'], (string) $path), '/');
-        $fullPath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $clean);
+        if ($clean === '') {
+            return false;
+        }
+        $projectRoot = realpath(dirname(__DIR__, 2));
+        $fullPath = realpath($projectRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $clean));
+        if ($projectRoot === false || $fullPath === false || !str_starts_with($fullPath, $projectRoot)) {
+            return false;
+        }
         return is_file($fullPath);
+    }
+
+    public static function ensureRequestImageColumns(mysqli $conn): void
+    {
+        static $checked = false;
+        if ($checked) {
+            return;
+        }
+        $checked = true;
+
+        try {
+            $res = @$conn->query("SHOW COLUMNS FROM `fabrication_request` LIKE 'result_photo'");
+            if ($res instanceof mysqli_result) {
+                $exists = $res->num_rows > 0;
+                $res->free();
+                if (!$exists) {
+                    @$conn->query("ALTER TABLE `fabrication_request` ADD COLUMN `result_photo` VARCHAR(255) NULL AFTER `photo`");
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('ensureRequestImageColumns warning: ' . $e->getMessage());
+        }
     }
 
     public static function imageUrlOrFallback($path, string $fallback = ''): string

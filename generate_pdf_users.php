@@ -31,6 +31,8 @@ if ($requestId <= 0) {
     die('ID permintaan tidak valid.');
 }
 
+Security::ensureRequestImageColumns($conn);
+
 $sql = "SELECT
             fr.id,
             fr.month,
@@ -44,6 +46,7 @@ $sql = "SELECT
             fr.status,
             fr.request_by_knrp,
             fr.photo,
+            fr.result_photo,
             w.nama AS welder_nama,
             u.nama AS user_nama,
             u_app.nama AS admin_approve_by_nama
@@ -74,15 +77,21 @@ $logoPath = is_file(__DIR__ . '/assets/img/logo.png') ? __DIR__ . '/assets/img/l
 $logoBase64 = $logoPath ? get_base64_image($logoPath) : '';
 $logoHtml = $logoBase64 !== '' ? '<img src="' . $logoBase64 . '" alt="Logo KPP Mining" style="height:46px; margin-bottom:6px;">' : '';
 
-$photoBase64 = '';
-if (!empty($request['photo'])) {
-    $cleanPath = ltrim(str_replace(['..', '\\'], ['', '/'], $request['photo']), '/');
+$resolveBase64 = static function (?string $relPath): string {
+    if (empty($relPath)) {
+        return '';
+    }
+    $cleanPath = ltrim(str_replace(['..', '\\'], ['', '/'], $relPath), '/');
     $fullPhotoPath = realpath(__DIR__ . '/' . $cleanPath);
     $rootReal = realpath(__DIR__);
     if ($fullPhotoPath && $rootReal && str_starts_with($fullPhotoPath, $rootReal)) {
-        $photoBase64 = get_base64_image($fullPhotoPath);
+        return get_base64_image($fullPhotoPath);
     }
-}
+    return '';
+};
+
+$photoBase64 = $resolveBase64($request['photo'] ?? null);
+$resultPhotoBase64 = $resolveBase64($request['result_photo'] ?? null);
 
 $document_number = htmlspecialchars((string) $request['id']) . ' / ASTO / ' . htmlspecialchars((string) $request['month']) . ' / ' . date('Y', strtotime($request['created_at']));
 $approved_by_info = htmlspecialchars((string) ($request['admin_approve_by_nama'] ?? 'Belum Disetujui'));
@@ -97,8 +106,15 @@ $created_at_text = date('d-m-Y H:i', strtotime($request['created_at']));
 $status_text = htmlspecialchars((string) $request['status']);
 $now = date('d-m-Y H:i:s');
 
-$photoSection = $photoBase64 !== ''
-    ? '<div class="photo-section"><h4>Lampiran Foto</h4><img src="' . $photoBase64 . '" alt="Lampiran Foto" /></div>'
+$photoBlocks = [];
+if ($photoBase64 !== '') {
+    $photoBlocks[] = '<div class="photo-box"><h4>Foto Request</h4><img src="' . $photoBase64 . '" alt="Foto Request" /></div>';
+}
+if ($resultPhotoBase64 !== '') {
+    $photoBlocks[] = '<div class="photo-box"><h4>Foto Hasil Pengerjaan</h4><img src="' . $resultPhotoBase64 . '" alt="Foto Hasil Pengerjaan" /></div>';
+}
+$photoSection = !empty($photoBlocks)
+    ? '<div class="photo-section">' . implode('', $photoBlocks) . '</div>'
     : '';
 
 $html = <<<HTML
@@ -120,7 +136,8 @@ $html = <<<HTML
         .footer { position: fixed; bottom: 0; left: 0; right: 0; text-align: center; padding: 10px 0; font-size: 10px; color: #64748b; }
         .signature-box { margin-top: 32px; text-align: right; }
         .photo-section { margin-top: 16px; text-align: center; }
-        .photo-section img { max-width: 55%; max-height: 220px; height: auto; border: 1px solid #cbd5e1; padding: 4px; border-radius: 6px; }
+        .photo-box { display: inline-block; width: 46%; vertical-align: top; margin: 0 1.5%; }
+        .photo-section img { max-width: 100%; max-height: 210px; height: auto; border: 1px solid #cbd5e1; padding: 4px; border-radius: 6px; }
     </style>
 </head>
 <body>

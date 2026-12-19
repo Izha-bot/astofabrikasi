@@ -5,6 +5,7 @@ $totalTasks = count($requests);
 $assignedCount = count(array_filter($requests, fn($r) => ($r['status'] ?? '') === 'Ditugaskan'));
 $processCount = count(array_filter($requests, fn($r) => ($r['status'] ?? '') === 'Dalam Proses'));
 $doneCount = count(array_filter($requests, fn($r) => in_array($r['status'] ?? '', ['Selesai', 'Ditutup'], true)));
+require_once dirname(__DIR__) . '/templates/request_thumbs.php';
 ?>
 
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
@@ -80,23 +81,13 @@ $doneCount = count(array_filter($requests, fn($r) => in_array($r['status'] ?? ''
                 <?php if (!empty($requests)): $no = 1; foreach ($requests as $req):
                     $st = $req['status'] ?? '';
                     $photoUrl = Security::imageUrlOrFallback($req['photo'] ?? '', '');
+                    $resultPhotoUrl = Security::imageUrlOrFallback($req['result_photo'] ?? '', '');
                 ?>
                     <tr data-search-text="<?= Security::e(strtolower(($req['description'] ?? '') . ' ' . ($req['user_nama'] ?? '') . ' ' . ($req['lokasi'] ?? '') . ' ' . $st)) ?>">
                         <td class="ps-4 text-muted fw-bold row-number"><?= $no++ ?></td>
                         <td>
                             <div class="d-flex align-items-center gap-3">
-                                <?php if ($photoUrl !== ''): ?>
-                                    <img src="<?= Security::e($photoUrl) ?>" alt="Foto Tugas"
-                                        class="table-img-thumb js-lightbox"
-                                        data-src="<?= Security::e($photoUrl) ?>"
-                                        data-title="<?= Security::e($req['description'] ?? 'Foto Tugas') ?>"
-                                        data-subtitle="<?= Security::e($req['lokasi'] ?? '') ?>">
-                                <?php else: ?>
-                                    <div class="d-flex align-items-center justify-content-center bg-light rounded text-muted flex-shrink-0"
-                                        style="width: 46px; height: 46px; border: 1.5px solid var(--ind-border);">
-                                        <i class="fas fa-image" style="opacity: 0.55;"></i>
-                                    </div>
-                                <?php endif; ?>
+                                <?= render_request_thumbs($photoUrl, $resultPhotoUrl, (string) ($req['description'] ?? ''), (string) ($req['lokasi'] ?? '')) ?>
                                 <div class="d-flex flex-column" style="max-width: 250px;">
                                     <span class="fw-bold text-truncate" title="<?= Security::e($req['description'] ?? '') ?>">
                                         <?= Security::e($req['description'] ?? '') ?>
@@ -127,9 +118,20 @@ $doneCount = count(array_filter($requests, fn($r) => in_array($r['status'] ?? ''
                                     data-status="<?= Security::e($st) ?>"
                                     data-remark="<?= Security::e($req['remark'] ?? '-') ?>"
                                     data-photo="<?= Security::e($photoUrl) ?>"
+                                    data-result-photo="<?= Security::e($resultPhotoUrl) ?>"
                                     title="Lihat Detail">
                                     <i class="fas fa-eye"></i>
                                 </button>
+
+                                <?php if (in_array($st, ['Dalam Proses', 'Selesai'], true)): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary welder-photo-btn"
+                                        data-id="<?= (int) $req['id'] ?>"
+                                        data-desc="<?= Security::e($req['description'] ?? '') ?>"
+                                        data-result-photo="<?= Security::e($resultPhotoUrl) ?>"
+                                        title="Upload / Kelola Foto Hasil Pengerjaan">
+                                        <i class="fas fa-camera"></i>
+                                    </button>
+                                <?php endif; ?>
 
                                 <?php if ($st === 'Ditugaskan'): ?>
                                     <form action="<?= BASEURL ?>/welder" method="POST" class="d-inline welder-status-form">
@@ -181,9 +183,17 @@ $doneCount = count(array_filter($requests, fn($r) => in_array($r['status'] ?? ''
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body">
-                <div class="mb-3 d-none" id="wDetPhotoWrap">
-                    <img src="" id="wDetPhoto" alt="Foto Pekerjaan" class="w-100 rounded-3 border js-lightbox"
-                        style="max-height: 220px; object-fit: cover;" title="Klik untuk memperbesar">
+                <div class="row g-2 mb-3 d-none" id="wDetImagesRow">
+                    <div class="col-12 d-none" id="wDetPhotoWrap">
+                        <span class="badge bg-light text-dark border mb-1"><i class="fas fa-clipboard-list text-primary me-1"></i> Foto Request</span>
+                        <img src="" id="wDetPhoto" alt="Foto Request" class="w-100 rounded-3 border js-lightbox"
+                            style="max-height: 200px; object-fit: cover;" title="Klik untuk memperbesar">
+                    </div>
+                    <div class="col-12 d-none" id="wDetResultPhotoWrap">
+                        <span class="badge bg-light text-success border mb-1"><i class="fas fa-check-circle text-success me-1"></i> Foto Hasil Pengerjaan</span>
+                        <img src="" id="wDetResultPhoto" alt="Foto Hasil Pengerjaan" class="w-100 rounded-3 border js-lightbox"
+                            style="max-height: 200px; object-fit: cover;" title="Klik untuk memperbesar">
+                    </div>
                 </div>
                 <dl class="row mb-0 small">
                     <dt class="col-sm-4 text-muted mb-2">Pelapor</dt>
@@ -217,7 +227,7 @@ $doneCount = count(array_filter($requests, fn($r) => in_array($r['status'] ?? ''
                 <h5 class="modal-title fw-bold"><i class="fas fa-check-circle me-2 text-success"></i> Selesaikan Pekerjaan</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
-            <form action="<?= BASEURL ?>/welder" method="POST" id="welderFinishForm">
+            <form action="<?= BASEURL ?>/welder" method="POST" enctype="multipart/form-data" id="welderFinishForm">
                 <?= Security::field() ?>
                 <input type="hidden" name="action" value="update_status">
                 <input type="hidden" name="status" value="Selesai">
@@ -225,6 +235,15 @@ $doneCount = count(array_filter($requests, fn($r) => in_array($r['status'] ?? ''
                 <div class="modal-body">
                     <p class="small text-muted mb-2">Pekerjaan:</p>
                     <p class="fw-semibold p-2 bg-light rounded border mb-3" id="wFinishDesc">-</p>
+                    <div class="mb-3">
+                        <label class="form-label" for="wFinishResultPhoto">Foto Hasil Pengerjaan (Opsional)</label>
+                        <input type="file" class="form-control" name="result_photo" id="wFinishResultPhoto" accept="image/jpeg,image/png,image/gif,image/webp">
+                        <small class="text-muted">Unggah dokumentasi hasil las. Foto Request awal tetap tersimpan terpisah.</small>
+                        <div class="image-preview-box d-none" id="wFinishResultPreviewWrap">
+                            <img src="" id="wFinishResultPreview" alt="Preview Hasil Pengerjaan" class="js-lightbox" data-title="Pratinjau Foto Hasil Pengerjaan">
+                            <span class="small text-muted">Klik gambar untuk memperbesar.</span>
+                        </div>
+                    </div>
                     <div class="mb-0">
                         <label class="form-label" for="wFinishRemark">Catatan Penyelesaian (Opsional)</label>
                         <textarea class="form-control" name="remark" id="wFinishRemark" rows="3" placeholder="Misal: Pengelasan selesai dan dicek aman..."></textarea>
@@ -234,6 +253,46 @@ $doneCount = count(array_filter($requests, fn($r) => in_array($r['status'] ?? ''
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
                     <button type="submit" class="btn btn-success" id="btnConfirmFinish">
                         <i class="fas fa-check me-1"></i> Konfirmasi Selesai
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Kelola Foto Hasil Pengerjaan Welder -->
+<div class="modal fade" id="welderResultPhotoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fas fa-camera me-2 text-success"></i> Foto Hasil Pengerjaan</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <form action="<?= BASEURL ?>/welder" method="POST" enctype="multipart/form-data" id="welderResultPhotoForm">
+                <?= Security::field() ?>
+                <input type="hidden" name="action" value="upload_result_photo">
+                <input type="hidden" name="id" id="wResPhotoId">
+                <div class="modal-body">
+                    <p class="small text-muted mb-2">Pekerjaan:</p>
+                    <p class="fw-semibold p-2 bg-light rounded border mb-3" id="wResPhotoDesc">-</p>
+                    <div class="mb-0">
+                        <label class="form-label" for="wResPhotoInput">Upload / Ganti Foto Hasil Pengerjaan</label>
+                        <input type="file" class="form-control" name="result_photo" id="wResPhotoInput" accept="image/jpeg,image/png,image/gif,image/webp">
+                        <small class="text-muted">Format JPG, PNG, GIF, atau WEBP maks. 5 MB. Foto Request tetap tersimpan terpisah.</small>
+                        <div class="image-preview-box d-none" id="wResPhotoPreviewWrap">
+                            <img src="" id="wResPhotoPreview" alt="Preview Hasil Pengerjaan" class="js-lightbox" data-title="Foto Hasil Pengerjaan">
+                            <span class="small text-muted">Klik gambar untuk memperbesar.</span>
+                        </div>
+                        <div class="form-check mt-2 d-none" id="wResRemoveWrap">
+                            <input class="form-check-input" type="checkbox" id="wResRemoveCheck" name="remove_result_photo" value="1">
+                            <label class="form-check-label small text-danger" for="wResRemoveCheck">Hapus foto hasil pengerjaan</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary" id="btnSaveWelderPhoto">
+                        <i class="fas fa-save me-1"></i> Simpan Foto Hasil
                     </button>
                 </div>
             </form>
@@ -255,6 +314,9 @@ document.addEventListener('DOMContentLoaded', function () {
         rowsPerPage: 10
     });
 
+    AstoUI.bindImagePreview('#wFinishResultPhoto', '#wFinishResultPreview', '#wFinishResultPreviewWrap');
+    AstoUI.bindImagePreview('#wResPhotoInput', '#wResPhotoPreview', '#wResPhotoPreviewWrap');
+
     tbody.addEventListener('click', async function (e) {
         const detBtn = e.target.closest('.welder-detail-btn');
         if (detBtn) {
@@ -268,17 +330,79 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('wDetRemark').textContent = detBtn.dataset.remark || '-';
             document.getElementById('wDetStatus').textContent = detBtn.dataset.status || '-';
 
+            const imgRow = document.getElementById('wDetImagesRow');
             const pWrap = document.getElementById('wDetPhotoWrap');
             const pImg = document.getElementById('wDetPhoto');
-            if (detBtn.dataset.photo) {
-                pImg.src = detBtn.dataset.photo;
-                pImg.dataset.src = detBtn.dataset.photo;
-                pImg.dataset.title = detBtn.dataset.desc || 'Foto Tugas';
+            const rWrap = document.getElementById('wDetResultPhotoWrap');
+            const rImg = document.getElementById('wDetResultPhoto');
+            const reqUrl = detBtn.dataset.photo || '';
+            const resUrl = detBtn.dataset.resultPhoto || '';
+
+            if (reqUrl) {
+                pImg.src = reqUrl;
+                pImg.dataset.src = reqUrl;
+                pImg.dataset.title = `${detBtn.dataset.desc || 'Tugas'} — Foto Request`;
                 pWrap.classList.remove('d-none');
+                pWrap.className = resUrl ? 'col-6' : 'col-12';
             } else {
+                pImg.src = '';
                 pWrap.classList.add('d-none');
             }
+
+            if (resUrl) {
+                rImg.src = resUrl;
+                rImg.dataset.src = resUrl;
+                rImg.dataset.title = `${detBtn.dataset.desc || 'Tugas'} — Foto Hasil Pengerjaan`;
+                rWrap.classList.remove('d-none');
+                rWrap.className = reqUrl ? 'col-6' : 'col-12';
+            } else {
+                rImg.src = '';
+                rWrap.classList.add('d-none');
+            }
+
+            if (reqUrl || resUrl) {
+                imgRow.classList.remove('d-none');
+            } else {
+                imgRow.classList.add('d-none');
+            }
             bootstrap.Modal.getOrCreateInstance(document.getElementById('welderDetailModal')).show();
+            return;
+        }
+
+        const photoBtn = e.target.closest('.welder-photo-btn');
+        if (photoBtn) {
+            document.getElementById('wResPhotoId').value = photoBtn.dataset.id || '';
+            document.getElementById('wResPhotoDesc').textContent = photoBtn.dataset.desc || '-';
+            const input = document.getElementById('wResPhotoInput');
+            const prevWrap = document.getElementById('wResPhotoPreviewWrap');
+            const prevImg = document.getElementById('wResPhotoPreview');
+            const remWrap = document.getElementById('wResRemoveWrap');
+            const remCheck = document.getElementById('wResRemoveCheck');
+
+            if (input) input.value = '';
+            if (remCheck) remCheck.checked = false;
+
+            if (photoBtn.dataset.resultPhoto) {
+                prevImg.src = photoBtn.dataset.resultPhoto;
+                prevImg.dataset.src = photoBtn.dataset.resultPhoto;
+                prevImg.dataset.existingSrc = photoBtn.dataset.resultPhoto;
+                prevImg.dataset.hasExisting = '1';
+                prevWrap.classList.remove('d-none');
+                remWrap?.classList.remove('d-none');
+            } else {
+                prevImg.src = '';
+                delete prevImg.dataset.existingSrc;
+                delete prevImg.dataset.hasExisting;
+                prevWrap.classList.add('d-none');
+                remWrap?.classList.add('d-none');
+            }
+            if (input && remCheck && !input.dataset.removeSyncBound) {
+                input.dataset.removeSyncBound = '1';
+                input.addEventListener('change', function () {
+                    if (this.files && this.files.length > 0) remCheck.checked = false;
+                });
+            }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('welderResultPhotoModal')).show();
             return;
         }
 
@@ -302,12 +426,26 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('wFinishId').value = finishBtn.dataset.id || '';
             document.getElementById('wFinishDesc').textContent = finishBtn.dataset.desc || '-';
             document.getElementById('wFinishRemark').value = '';
+            const fInput = document.getElementById('wFinishResultPhoto');
+            if (fInput) fInput.value = '';
+            document.getElementById('wFinishResultPreviewWrap')?.classList.add('d-none');
             bootstrap.Modal.getOrCreateInstance(document.getElementById('welderFinishModal')).show();
         }
     });
 
     document.getElementById('welderFinishForm')?.addEventListener('submit', function () {
         AstoUI.setButtonLoading(document.getElementById('btnConfirmFinish'), true, 'Menyimpan...');
+    });
+
+    document.getElementById('welderResultPhotoForm')?.addEventListener('submit', function (e) {
+        const hasFile = document.getElementById('wResPhotoInput')?.files?.length > 0;
+        const remove = document.getElementById('wResRemoveCheck')?.checked;
+        if (!hasFile && !remove) {
+            e.preventDefault();
+            AstoUI.toast('warning', 'Pilih foto hasil pengerjaan atau centang hapus foto.');
+            return;
+        }
+        AstoUI.setButtonLoading(document.getElementById('btnSaveWelderPhoto'), true, 'Menyimpan...');
     });
 });
 </script>

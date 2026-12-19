@@ -2,6 +2,7 @@
 $requests = $requests ?? [];
 $welders = $welders ?? [];
 $activeWelders = array_filter($welders, fn($w) => !empty($w['is_active']));
+require_once dirname(__DIR__) . '/templates/request_thumbs.php';
 ?>
 
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
@@ -121,6 +122,7 @@ $activeWelders = array_filter($welders, fn($w) => !empty($w['is_active']));
                         $statusCategory = 'selesai';
                     }
                     $photoUrl = Security::imageUrlOrFallback($request['photo'] ?? '', '');
+                    $resultPhotoUrl = Security::imageUrlOrFallback($request['result_photo'] ?? '', '');
                 ?>
                     <tr data-id="<?= (int) $request['id'] ?>"
                         data-status-category="<?= $statusCategory ?>"
@@ -131,18 +133,7 @@ $activeWelders = array_filter($welders, fn($w) => !empty($w['is_active']));
                         <td class="text-muted fw-bold row-number"><?= $number++ ?></td>
                         <td>
                             <div class="d-flex align-items-center gap-3">
-                                <?php if ($photoUrl !== ''): ?>
-                                    <img src="<?= Security::e($photoUrl) ?>"
-                                        alt="Foto laporan" class="table-img-thumb js-lightbox"
-                                        data-src="<?= Security::e($photoUrl) ?>"
-                                        data-title="<?= Security::e($request['description'] ?? 'Foto Laporan') ?>"
-                                        data-subtitle="<?= Security::e($request['lokasi'] ?? '') ?>">
-                                <?php else: ?>
-                                    <div class="d-flex align-items-center justify-content-center bg-light rounded text-muted flex-shrink-0"
-                                        style="width: 46px; height: 46px; border: 1.5px solid var(--ind-border);">
-                                        <i class="fas fa-image" style="opacity: 0.55;"></i>
-                                    </div>
-                                <?php endif; ?>
+                                <?= render_request_thumbs($photoUrl, $resultPhotoUrl, (string) ($request['description'] ?? ''), (string) ($request['lokasi'] ?? '')) ?>
                                 <div class="d-flex flex-column" style="max-width: 240px;">
                                     <span class="fw-bold text-truncate" title="<?= Security::e($request['description'] ?? '-') ?>">
                                         <?= Security::e($request['description'] ?? '-') ?>
@@ -202,11 +193,16 @@ $activeWelders = array_filter($welders, fn($w) => !empty($w['is_active']));
                                     data-welder-id="<?= (int) ($request['welder_id'] ?? 0) ?>"
                                     data-remark="<?= Security::e($request['remark'] ?? '') ?>"
                                     data-photo="<?= Security::e($photoUrl) ?>"
+                                    data-result-photo="<?= Security::e($resultPhotoUrl) ?>"
                                     title="Edit Laporan">
                                     <i class="fas fa-edit"></i>
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-secondary photo-report-btn"
-                                    data-id="<?= (int) $request['id'] ?>" title="Update Foto">
+                                    data-id="<?= (int) $request['id'] ?>"
+                                    data-desc="<?= Security::e($request['description'] ?? '') ?>"
+                                    data-photo="<?= Security::e($photoUrl) ?>"
+                                    data-result-photo="<?= Security::e($resultPhotoUrl) ?>"
+                                    title="Kelola Foto Request &amp; Hasil">
                                     <i class="fas fa-camera"></i>
                                 </button>
                                 <a class="btn btn-sm btn-outline-danger"

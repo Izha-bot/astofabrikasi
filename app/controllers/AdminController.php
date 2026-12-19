@@ -109,6 +109,7 @@ class AdminController extends Controller
                 if ($id && $nama !== '') {
                     $welder = $welderModel->getWelderById($id);
                     if ($welder) {
+                        $removeFoto = !empty($_POST['remove_foto']);
                         $newFoto = null;
                         if (!empty($_FILES['foto']['name'])) {
                             $uploadErr = null;
@@ -118,7 +119,7 @@ class AdminController extends Controller
                                 $this->redirect('admin/manage_welders');
                             }
                         }
-                        $welderModel->updateWelderFull($id, $nama, $welder['is_active'], $newFoto, $userId);
+                        $welderModel->updateWelderFull($id, $nama, $welder['is_active'], $newFoto, $userId, $removeFoto);
                         AuditLog::update('welders', $id, $welder, ['nama' => $nama]);
                         $this->setFlash('Data welder berhasil diperbarui.', 'success');
                     }
@@ -299,13 +300,14 @@ class AdminController extends Controller
                 }
 
                 $payload = [
-                    'title'     => $title,
-                    'slug'      => Security::createSlug($title),
-                    'thumbnail' => $thumbnailPath,
-                    'category'  => $category,
-                    'summary'   => $summary,
-                    'content'   => $content,
-                    'status'    => $status,
+                    'title'            => $title,
+                    'slug'             => Security::createSlug($title),
+                    'thumbnail'        => $thumbnailPath,
+                    'remove_thumbnail' => !empty($_POST['remove_thumbnail']),
+                    'category'         => $category,
+                    'summary'          => $summary,
+                    'content'          => $content,
+                    'status'           => $status,
                 ];
 
                 if ($action === 'add') {

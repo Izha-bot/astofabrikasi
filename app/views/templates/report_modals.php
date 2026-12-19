@@ -13,11 +13,22 @@ $activeWelders = $activeWelders ?? [];
             </div>
             <div class="modal-body">
                 <div class="row g-4">
-                    <div class="col-md-5 d-none" id="detailReqPhotoWrap">
-                        <img src="" id="detailReqPhoto" alt="Foto Laporan"
-                            class="img-fluid rounded-3 border js-lightbox w-100"
-                            style="max-height: 280px; object-fit: cover;" title="Klik untuk memperbesar">
-                        <small class="text-muted d-block text-center mt-2"><i class="fas fa-search-plus me-1"></i> Klik foto untuk memperbesar</small>
+                    <div class="col-md-5 d-none" id="detailReqImagesCol">
+                        <div class="d-flex flex-column gap-3">
+                            <div class="d-none" id="detailReqPhotoWrap">
+                                <span class="badge bg-light text-dark border mb-1"><i class="fas fa-clipboard-list text-primary me-1"></i> Foto Request</span>
+                                <img src="" id="detailReqPhoto" alt="Foto Request"
+                                    class="img-fluid rounded-3 border js-lightbox w-100"
+                                    style="max-height: 210px; object-fit: cover;" title="Klik untuk memperbesar">
+                            </div>
+                            <div class="d-none" id="detailReqResultPhotoWrap">
+                                <span class="badge bg-light text-success border mb-1"><i class="fas fa-check-circle text-success me-1"></i> Foto Hasil Pengerjaan</span>
+                                <img src="" id="detailReqResultPhoto" alt="Foto Hasil Pengerjaan"
+                                    class="img-fluid rounded-3 border js-lightbox w-100"
+                                    style="max-height: 210px; object-fit: cover;" title="Klik untuk memperbesar">
+                            </div>
+                            <small class="text-muted text-center"><i class="fas fa-search-plus me-1"></i> Klik foto untuk memperbesar</small>
+                        </div>
                     </div>
                     <div class="col">
                         <dl class="row mb-0" style="font-size: 0.92rem;">
@@ -203,13 +214,22 @@ $activeWelders = $activeWelders ?? [];
                             <label class="form-label" for="addRemark">Catatan / Remark (Opsional)</label>
                             <input type="text" class="form-control" id="addRemark" name="remark" placeholder="Catatan tambahan...">
                         </div>
-                        <div class="col-12">
-                            <label class="form-label" for="addFoto">Foto Kerusakan (Opsional)</label>
+                        <div class="col-md-6">
+                            <label class="form-label" for="addFoto">Foto Request (Opsional)</label>
                             <input type="file" class="form-control" id="addFoto" name="foto" accept="image/jpeg,image/png,image/gif,image/webp">
-                            <small class="text-muted">Format JPG, PNG, GIF, atau WEBP maksimal 5 MB.</small>
+                            <small class="text-muted">Format JPG, PNG, GIF, atau WEBP maks. 5 MB.</small>
                             <div class="image-preview-box d-none" id="addFotoPreviewWrap">
-                                <img src="" id="addFotoPreview" alt="Preview" class="js-lightbox" data-title="Pratinjau Foto Baru">
-                                <span class="small text-muted">Klik gambar untuk memperbesar pratinjau.</span>
+                                <img src="" id="addFotoPreview" alt="Preview Foto Request" class="js-lightbox" data-title="Pratinjau Foto Request">
+                                <span class="small text-muted">Klik gambar untuk memperbesar.</span>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="addResultFoto">Foto Hasil Pengerjaan (Opsional)</label>
+                            <input type="file" class="form-control" id="addResultFoto" name="result_photo" accept="image/jpeg,image/png,image/gif,image/webp">
+                            <small class="text-muted">Format JPG, PNG, GIF, atau WEBP maks. 5 MB.</small>
+                            <div class="image-preview-box d-none" id="addResultFotoPreviewWrap">
+                                <img src="" id="addResultFotoPreview" alt="Preview Foto Hasil" class="js-lightbox" data-title="Pratinjau Foto Hasil Pengerjaan">
+                                <span class="small text-muted">Klik gambar untuk memperbesar.</span>
                             </div>
                         </div>
                     </div>
@@ -280,12 +300,28 @@ $activeWelders = $activeWelders ?? [];
                             <label class="form-label" for="editRemark">Catatan / Remark</label>
                             <input type="text" class="form-control" id="editRemark" name="remark" placeholder="Catatan tambahan...">
                         </div>
-                        <div class="col-12">
-                            <label class="form-label" for="editFoto">Ganti Foto (Opsional)</label>
+                        <div class="col-md-6">
+                            <label class="form-label" for="editFoto">Foto Request (Opsional)</label>
                             <input type="file" class="form-control" id="editFoto" name="foto" accept="image/jpeg,image/png,image/gif,image/webp">
                             <div class="image-preview-box d-none" id="editFotoPreviewWrap">
-                                <img src="" id="editFotoPreview" alt="Preview" class="js-lightbox" data-title="Pratinjau Foto Laporan">
+                                <img src="" id="editFotoPreview" alt="Preview Foto Request" class="js-lightbox" data-title="Foto Request">
                                 <span class="small text-muted">Klik gambar untuk memperbesar.</span>
+                            </div>
+                            <div class="form-check mt-2 d-none" id="editRemovePhotoWrap">
+                                <input class="form-check-input" type="checkbox" id="editRemovePhoto" name="remove_photo" value="1">
+                                <label class="form-check-label small text-danger" for="editRemovePhoto">Hapus foto Request saat disimpan</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="editResultFoto">Foto Hasil Pengerjaan (Opsional)</label>
+                            <input type="file" class="form-control" id="editResultFoto" name="result_photo" accept="image/jpeg,image/png,image/gif,image/webp">
+                            <div class="image-preview-box d-none" id="editResultFotoPreviewWrap">
+                                <img src="" id="editResultFotoPreview" alt="Preview Foto Hasil" class="js-lightbox" data-title="Foto Hasil Pengerjaan">
+                                <span class="small text-muted">Klik gambar untuk memperbesar.</span>
+                            </div>
+                            <div class="form-check mt-2 d-none" id="editRemoveResultPhotoWrap">
+                                <input class="form-check-input" type="checkbox" id="editRemoveResultPhoto" name="remove_result_photo" value="1">
+                                <label class="form-check-label small text-danger" for="editRemoveResultPhoto">Hapus foto hasil saat disimpan</label>
                             </div>
                         </div>
                     </div>
@@ -299,13 +335,13 @@ $activeWelders = $activeWelders ?? [];
     </div>
 </div>
 
-<!-- Modal Update Foto -->
+<!-- Modal Kelola Foto Request & Hasil Pengerjaan -->
 <div class="modal fade" id="photoReportModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title fw-bold">
-                    <i class="fas fa-camera me-2 text-secondary"></i> Update Foto Kerusakan
+                    <i class="fas fa-images me-2 text-secondary"></i> Kelola Foto Request &amp; Hasil Pengerjaan
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
@@ -314,19 +350,52 @@ $activeWelders = $activeWelders ?? [];
                 <input type="hidden" name="action" value="edit_foto">
                 <input type="hidden" name="id" id="photoReportId">
                 <div class="modal-body">
-                    <div class="mb-0">
-                        <label class="form-label" for="photoFile">Pilih Berkas Foto Baru <span class="text-danger">*</span></label>
-                        <input type="file" class="form-control" id="photoFile" name="foto" accept="image/jpeg,image/png,image/gif,image/webp" required>
-                        <small class="text-muted">Format JPG, PNG, GIF, atau WEBP maksimal 5 MB.</small>
-                        <div class="image-preview-box d-none" id="photoFilePreviewWrap">
-                            <img src="" id="photoFilePreview" alt="Preview" class="js-lightbox" data-title="Pratinjau Foto Baru">
-                            <span class="small text-muted">Klik gambar untuk memperbesar.</span>
+                    <p class="small text-muted mb-3">
+                        Laporan: <strong class="text-dark" id="photoReportDesc">-</strong>.
+                        Kedua gambar disimpan terpisah dan dapat diperbarui atau dihapus secara independen.
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="p-3 rounded-3 border bg-light bg-opacity-50 h-100">
+                                <label class="form-label" for="photoFile">
+                                    <i class="fas fa-clipboard-list text-primary me-1"></i> Foto Request (Permintaan)
+                                </label>
+                                <input type="file" class="form-control" id="photoFile" name="foto" accept="image/jpeg,image/png,image/gif,image/webp">
+                                <small class="text-muted d-block mt-1">Format JPG, PNG, GIF, WEBP maks. 5 MB.</small>
+                                <div class="image-preview-box d-none" id="photoFilePreviewWrap">
+                                    <img src="" id="photoFilePreview" alt="Preview Foto Request" class="js-lightbox" data-title="Foto Request">
+                                    <span class="small text-muted">Klik gambar untuk memperbesar.</span>
+                                </div>
+                                <div class="small text-muted fst-italic mt-2 d-none" id="photoFileEmptyNote">Belum ada foto Request yang tersimpan.</div>
+                                <div class="form-check mt-2 d-none" id="photoRemoveReqWrap">
+                                    <input class="form-check-input" type="checkbox" id="photoRemoveReq" name="remove_photo" value="1">
+                                    <label class="form-check-label small text-danger" for="photoRemoveReq">Hapus foto Request</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="p-3 rounded-3 border bg-light bg-opacity-50 h-100">
+                                <label class="form-label" for="photoResultFile">
+                                    <i class="fas fa-check-circle text-success me-1"></i> Foto Hasil Pengerjaan
+                                </label>
+                                <input type="file" class="form-control" id="photoResultFile" name="result_photo" accept="image/jpeg,image/png,image/gif,image/webp">
+                                <small class="text-muted d-block mt-1">Format JPG, PNG, GIF, WEBP maks. 5 MB.</small>
+                                <div class="image-preview-box d-none" id="photoResultFilePreviewWrap">
+                                    <img src="" id="photoResultFilePreview" alt="Preview Foto Hasil" class="js-lightbox" data-title="Foto Hasil Pengerjaan">
+                                    <span class="small text-muted">Klik gambar untuk memperbesar.</span>
+                                </div>
+                                <div class="small text-muted fst-italic mt-2 d-none" id="photoResultFileEmptyNote">Belum ada foto hasil pengerjaan yang tersimpan.</div>
+                                <div class="form-check mt-2 d-none" id="photoRemoveResWrap">
+                                    <input class="form-check-input" type="checkbox" id="photoRemoveRes" name="remove_result_photo" value="1">
+                                    <label class="form-check-label small text-danger" for="photoRemoveRes">Hapus foto hasil pengerjaan</label>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary"><i class="fas fa-upload me-1"></i> Upload Foto</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Simpan Perubahan Foto</button>
                 </div>
             </form>
         </div>

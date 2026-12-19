@@ -24,6 +24,16 @@ class AjaxController extends Controller
         return Security::storeImage($file, $uploadDir, $error);
     }
 
+    private function pickUploadedFile(array $fieldNames): ?array
+    {
+        foreach ($fieldNames as $name) {
+            if (!empty($_FILES[$name]['name'])) {
+                return $_FILES[$name];
+            }
+        }
+        return null;
+    }
+
     public function notifications()
     {
         $knrp = $_SESSION['knrp'] ?? '';
@@ -91,6 +101,7 @@ class AjaxController extends Controller
             }
 
             $isActive = isset($_POST['is_active']) ? ((int) $_POST['is_active'] ? 1 : 0) : (int) $welder['is_active'];
+            $removeFoto = !empty($_POST['remove_foto']);
             $newFoto = null;
             if (!empty($_FILES['foto']['name'])) {
                 $err = null;
@@ -100,7 +111,7 @@ class AjaxController extends Controller
                 }
             }
 
-            $welderModel->updateWelderFull($id, $nama, $isActive, $newFoto, $userId);
+            $welderModel->updateWelderFull($id, $nama, $isActive, $newFoto, $userId, $removeFoto);
             AuditLog::update('welders', $id, $welder, ['nama' => $nama, 'is_active' => $isActive]);
             $this->jsonResponse(['status' => 'success', 'message' => 'Data welder berhasil diperbarui.']);
         } elseif ($action === 'delete') {
@@ -260,11 +271,25 @@ class AjaxController extends Controller
             }
 
             $foto = null;
-            if (!empty($_FILES['foto']['name'])) {
+            $requestFile = $this->pickUploadedFile(['foto', 'photo']);
+            if ($requestFile !== null) {
                 $err = null;
-                $foto = $this->handleFileUpload($_FILES['foto'], 'uploads', $err);
+                $foto = $this->handleFileUpload($requestFile, 'uploads/requests', $err);
                 if ($foto === null) {
-                    $this->jsonResponse(['status' => 'error', 'message' => $err ?: 'Gagal mengunggah foto.'], 422);
+                    $this->jsonResponse(['status' => 'error', 'message' => $err ?: 'Gagal mengunggah foto request.'], 422);
+                }
+            }
+
+            $resultFoto = null;
+            $resultFile = $this->pickUploadedFile(['result_photo', 'foto_hasil']);
+            if ($resultFile !== null) {
+                $err = null;
+                $resultFoto = $this->handleFileUpload($resultFile, 'uploads/results', $err);
+                if ($resultFoto === null) {
+                    if ($foto !== null) {
+                        Security::deleteFile($foto);
+                    }
+                    $this->jsonResponse(['status' => 'error', 'message' => $err ?: 'Gagal mengunggah foto hasil pengerjaan.'], 422);
                 }
             }
 
@@ -279,11 +304,23 @@ class AjaxController extends Controller
                 'welder_id'       => $welderId,
                 'remark'          => $remark,
                 'photo'           => $foto,
+                'result_photo'    => $resultFoto,
             ]);
 
             if ($ok) {
-                AuditLog::create('fabrication_request', $requestModel->getLastInsertId(), ['description' => $description, 'status' => $status]);
+                AuditLog::create('fabrication_request', $requestModel->getLastInsertId(), [
+                    'description'  => $description,
+                    'status'       => $status,
+                    'photo'        => $foto,
+                    'result_photo' => $resultFoto,
+                ]);
                 $this->jsonResponse(['status' => 'success', 'message' => 'Laporan fabrikasi berhasil ditambahkan.']);
+            }
+            if ($foto !== null) {
+                Security::deleteFile($foto);
+            }
+            if ($resultFoto !== null) {
+                Security::deleteFile($resultFoto);
             }
             $this->jsonResponse(['status' => 'error', 'message' => 'Gagal menyimpan laporan.'], 500);
         } elseif ($action === 'edit' || $action === 'update') {
@@ -307,13 +344,30 @@ class AjaxController extends Controller
             }
 
             $newFoto = null;
-            if (!empty($_FILES['foto']['name'])) {
+            $requestFile = $this->pickUploadedFile(['foto', 'photo']);
+            if ($requestFile !== null) {
                 $err = null;
-                $newFoto = $this->handleFileUpload($_FILES['foto'], 'uploads', $err);
+                $newFoto = $this->handleFileUpload($requestFile, 'uploads/requests', $err);
                 if ($newFoto === null) {
-                    $this->jsonResponse(['status' => 'error', 'message' => $err ?: 'Gagal mengunggah foto baru.'], 422);
+                    $this->jsonResponse(['status' => 'error', 'message' => $err ?: 'Gagal mengunggah foto request baru.'], 422);
                 }
             }
+
+            $newResultFoto = null;
+            $resultFile = $this->pickUploadedFile(['result_photo', 'foto_hasil']);
+            if ($resultFile !== null) {
+                $err = null;
+                $newResultFoto = $this->handleFileUpload($resultFile, 'uploads/results', $err);
+                if ($newResultFoto === null) {
+                    if ($newFoto !== null) {
+                        Security::deleteFile($newFoto);
+                    }
+                    $this->jsonResponse(['status' => 'error', 'message' => $err ?: 'Gagal mengunggah foto hasil pengerjaan baru.'], 422);
+                }
+            }
+
+            $removePhoto = !empty($_POST['remove_photo']);
+            $removeResultPhoto = !empty($_POST['remove_result_photo']);
 
             $ok = $requestModel->adminUpdate($id, [
                 'month'       => $month,
@@ -324,14 +378,31 @@ class AjaxController extends Controller
                 'status'      => $status,
                 'welder_id'   => $welderId,
                 'remark'      => $remark,
-            ], $newFoto, $_SESSION['knrp']);
+            ], null, $_SESSION['knrp'], [
+                'photo'               => $newFoto,
+                'remove_photo'        => $removePhoto,
+                'result_photo'        => $newResultFoto,
+                'remove_result_photo' => $removeResultPhoto,
+            ]);
 
             if ($ok) {
                 if ($status !== $request['status']) {
                     Notif::statusChanged($request['request_by_knrp'], $id, $status);
                 }
-                AuditLog::update('fabrication_request', $id, $request, ['description' => $description, 'status' => $status, 'welder_id' => $welderId]);
+                AuditLog::update('fabrication_request', $id, $request, [
+                    'description'  => $description,
+                    'status'       => $status,
+                    'welder_id'    => $welderId,
+                    'photo'        => $newFoto ?? ($removePhoto ? null : $request['photo']),
+                    'result_photo' => $newResultFoto ?? ($removeResultPhoto ? null : ($request['result_photo'] ?? null)),
+                ]);
                 $this->jsonResponse(['status' => 'success', 'message' => 'Laporan berhasil diperbarui.']);
+            }
+            if ($newFoto !== null) {
+                Security::deleteFile($newFoto);
+            }
+            if ($newResultFoto !== null) {
+                Security::deleteFile($newResultFoto);
             }
             $this->jsonResponse(['status' => 'error', 'message' => 'Gagal memperbarui laporan.'], 500);
         } elseif ($action === 'update_status') {
@@ -380,20 +451,90 @@ class AjaxController extends Controller
             $this->jsonResponse(['status' => 'success', 'message' => "$deletedCount data laporan berhasil dihapus.", 'deleted_count' => $deletedCount]);
         } elseif ($action === 'edit_foto') {
             $id = (int) ($_POST['id'] ?? 0);
-            $err = null;
-            $foto = isset($_FILES['foto']) ? $this->handleFileUpload($_FILES['foto'], 'uploads', $err) : null;
-            if ($id && $foto) {
-                $requestModel->updatePhoto($id, $foto);
-                AuditLog::update('fabrication_request', $id, [], ['photo' => $foto]);
-                $this->jsonResponse(['status' => 'success', 'message' => 'Foto kerusakan berhasil diperbarui.']);
+            $request = $requestModel->getById($id);
+            if (!$request) {
+                $this->jsonResponse(['status' => 'error', 'message' => 'Laporan tidak ditemukan.'], 404);
             }
-            $this->jsonResponse(['status' => 'error', 'message' => $err ?: 'Gagal mengunggah foto.'], 422);
+
+            $newFoto = null;
+            $requestFile = $this->pickUploadedFile(['foto', 'photo']);
+            if ($requestFile !== null) {
+                $err = null;
+                $newFoto = $this->handleFileUpload($requestFile, 'uploads/requests', $err);
+                if ($newFoto === null) {
+                    $this->jsonResponse(['status' => 'error', 'message' => $err ?: 'Gagal mengunggah foto request.'], 422);
+                }
+            }
+
+            $newResultFoto = null;
+            $resultFile = $this->pickUploadedFile(['result_photo', 'foto_hasil']);
+            if ($resultFile !== null) {
+                $err = null;
+                $newResultFoto = $this->handleFileUpload($resultFile, 'uploads/results', $err);
+                if ($newResultFoto === null) {
+                    if ($newFoto !== null) {
+                        Security::deleteFile($newFoto);
+                    }
+                    $this->jsonResponse(['status' => 'error', 'message' => $err ?: 'Gagal mengunggah foto hasil pengerjaan.'], 422);
+                }
+            }
+
+            $removePhoto = !empty($_POST['remove_photo']);
+            $removeResultPhoto = !empty($_POST['remove_result_photo']);
+
+            if ($newFoto === null && !$removePhoto && $newResultFoto === null && !$removeResultPhoto) {
+                $this->jsonResponse(['status' => 'error', 'message' => 'Pilih minimal satu foto untuk diunggah atau dihapus.'], 422);
+            }
+
+            $ok = $requestModel->updatePhotos($id, [
+                'photo'               => $newFoto,
+                'remove_photo'        => $removePhoto,
+                'result_photo'        => $newResultFoto,
+                'remove_result_photo' => $removeResultPhoto,
+            ]);
+
+            if ($ok) {
+                AuditLog::update('fabrication_request', $id, [
+                    'photo'        => $request['photo'] ?? null,
+                    'result_photo' => $request['result_photo'] ?? null,
+                ], [
+                    'photo'        => $newFoto ?? ($removePhoto ? null : ($request['photo'] ?? null)),
+                    'result_photo' => $newResultFoto ?? ($removeResultPhoto ? null : ($request['result_photo'] ?? null)),
+                ]);
+                $this->jsonResponse(['status' => 'success', 'message' => 'Foto laporan berhasil diperbarui.']);
+            }
+            if ($newFoto !== null) {
+                Security::deleteFile($newFoto);
+            }
+            if ($newResultFoto !== null) {
+                Security::deleteFile($newResultFoto);
+            }
+            $this->jsonResponse(['status' => 'error', 'message' => 'Gagal memperbarui foto laporan.'], 500);
+        } elseif ($action === 'delete_photo') {
+            $id = (int) ($_POST['id'] ?? 0);
+            $target = trim($_POST['target'] ?? '');
+            $request = $requestModel->getById($id);
+            if (!$request || !in_array($target, ['photo', 'result_photo'], true)) {
+                $this->jsonResponse(['status' => 'error', 'message' => 'Parameter penghapusan foto tidak valid.'], 422);
+            }
+
+            $ok = $requestModel->updatePhotos($id, [
+                'remove_photo'        => $target === 'photo',
+                'remove_result_photo' => $target === 'result_photo',
+            ]);
+            if ($ok) {
+                AuditLog::update('fabrication_request', $id, [$target => $request[$target] ?? null], [$target => null]);
+                $this->jsonResponse(['status' => 'success', 'message' => 'Foto berhasil dihapus.']);
+            }
+            $this->jsonResponse(['status' => 'error', 'message' => 'Gagal menghapus foto.'], 500);
         } elseif ($action === 'get_detail') {
             $id = (int) ($_POST['id'] ?? 0);
             $item = $requestModel->getById($id);
             if (!$item) {
                 $this->jsonResponse(['status' => 'error', 'message' => 'Laporan tidak ditemukan.'], 404);
             }
+            $item['photo_url'] = Security::imageUrlOrFallback($item['photo'] ?? '', '');
+            $item['result_photo_url'] = Security::imageUrlOrFallback($item['result_photo'] ?? '', '');
             $this->jsonResponse(['status' => 'success', 'data' => $item]);
         } elseif ($action === 'get_all') {
             $this->jsonResponse(['status' => 'success', 'data' => $requestModel->getLatestRequests(200)]);
@@ -436,13 +577,14 @@ class AjaxController extends Controller
             }
 
             $payload = [
-                'title'     => $title,
-                'slug'      => Security::createSlug($title),
-                'thumbnail' => $thumbnailPath,
-                'category'  => $category,
-                'summary'   => $summary,
-                'content'   => $content,
-                'status'    => $status,
+                'title'            => $title,
+                'slug'             => Security::createSlug($title),
+                'thumbnail'        => $thumbnailPath,
+                'remove_thumbnail' => !empty($_POST['remove_thumbnail']),
+                'category'         => $category,
+                'summary'          => $summary,
+                'content'          => $content,
+                'status'           => $status,
             ];
 
             if ($action === 'add') {

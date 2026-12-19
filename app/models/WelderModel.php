@@ -81,16 +81,19 @@ class WelderModel
         return $this->db->execute();
     }
 
-    public function updateWelderFull($id, $nama, $isActive, $foto = null, $userId = null)
+    public function updateWelderFull($id, $nama, $isActive, $foto = null, $userId = null, bool $removeFoto = false)
     {
         $existing = $this->getWelderById($id);
         if (!$existing) {
             return false;
         }
 
+        $shouldRemoveFoto = ($foto === null) && $removeFoto;
         $query = "UPDATE welders SET nama = :nama, is_active = :is_active, user_id = :user_id";
         if ($foto !== null) {
             $query .= ", foto = :foto";
+        } elseif ($shouldRemoveFoto) {
+            $query .= ", foto = NULL";
         }
         $query .= " WHERE id = :id";
 
@@ -106,7 +109,7 @@ class WelderModel
         $this->db->bind('id', (int) $id, Database::PARAM_INT);
         $ok = $this->db->execute();
 
-        if ($ok && $foto !== null && !empty($existing['foto']) && $existing['foto'] !== $foto) {
+        if ($ok && ($foto !== null || $shouldRemoveFoto) && !empty($existing['foto']) && $existing['foto'] !== $foto) {
             Security::deleteFile($existing['foto']);
         }
         return $ok;

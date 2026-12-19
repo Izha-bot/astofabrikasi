@@ -35,12 +35,12 @@ $sheet = $spreadsheet->getActiveSheet();
 $sheet->setTitle('Laporan Fabrikasi');
 
 $sheet->setCellValue('A1', 'LAPORAN DATA FABRIKASI - KPP MINING (ASTO FABRIKASI)');
-$sheet->mergeCells('A1:M1');
+$sheet->mergeCells('A1:N1');
 $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
 $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
 $sheet->setCellValue('A2', 'Diekspor pada: ' . date('d-m-Y H:i') . ' WIB');
-$sheet->mergeCells('A2:M2');
+$sheet->mergeCells('A2:N2');
 $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
 $headers = [
@@ -55,7 +55,8 @@ $headers = [
     'Approved By',
     'Status',
     'Date Close',
-    'Photo',
+    'Foto Request',
+    'Foto Hasil Pengerjaan',
     'Month',
 ];
 
@@ -82,7 +83,9 @@ $headerStyle = [
     ],
 ];
 
-$sheet->getStyle('A4:M4')->applyFromArray($headerStyle);
+$sheet->getStyle('A4:N4')->applyFromArray($headerStyle);
+
+Security::ensureRequestImageColumns($conn);
 
 $sql = "SELECT
             fr.id,
@@ -92,6 +95,7 @@ $sql = "SELECT
             fr.keperluan,
             fr.lokasi,
             fr.photo,
+            fr.result_photo,
             fr.welder_id,
             fr.remark,
             fr.created_at,
@@ -131,17 +135,18 @@ if ($result->num_rows > 0) {
         $sheet->setCellValueExplicit('J' . $rowNumber, excel_safe_text($row['status']), DataType::TYPE_STRING);
         $sheet->setCellValue('K' . $rowNumber, !empty($row['close_date']) ? date('d-m-Y H:i', strtotime($row['close_date'])) : 'Belum Selesai');
         $sheet->setCellValue('L' . $rowNumber, !empty($row['photo']) ? 'Ada Foto' : '-');
-        $sheet->setCellValueExplicit('M' . $rowNumber, excel_safe_text($row['month']), DataType::TYPE_STRING);
+        $sheet->setCellValue('M' . $rowNumber, !empty($row['result_photo']) ? 'Ada Foto' : '-');
+        $sheet->setCellValueExplicit('N' . $rowNumber, excel_safe_text($row['month']), DataType::TYPE_STRING);
         $rowNumber++;
     }
 } else {
     $sheet->setCellValue('A5', 'Tidak ada data');
-    $sheet->mergeCells('A5:M5');
+    $sheet->mergeCells('A5:N5');
     $sheet->getStyle('A5')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
     $rowNumber = 6;
 }
 
-foreach (range('A', 'M') as $column) {
+foreach (range('A', 'N') as $column) {
     $sheet->getColumnDimension($column)->setAutoSize(true);
 }
 
@@ -158,7 +163,7 @@ $dataStyle = [
     ],
 ];
 
-$sheet->getStyle('A5:M' . ($rowNumber - 1))->applyFromArray($dataStyle);
+$sheet->getStyle('A5:N' . ($rowNumber - 1))->applyFromArray($dataStyle);
 
 header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 header('Content-Disposition: attachment;filename="data_fabrikasi_' . date('Y-m-d_His') . '.xlsx"');

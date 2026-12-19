@@ -42,10 +42,11 @@ class DashboardController extends Controller
                     $this->redirect('dashboard');
                 }
 
+                $removePhoto = !empty($_POST['remove_photo']);
                 $photoPath = null;
                 if (!empty($_FILES['photo']['name'])) {
                     $uploadErr = null;
-                    $photoPath = Security::storeImage($_FILES['photo'], 'uploads', $uploadErr);
+                    $photoPath = Security::storeImage($_FILES['photo'], 'uploads/requests', $uploadErr);
                     if ($photoPath === null) {
                         $this->setFlash($uploadErr ?: 'Gagal mengunggah foto.', 'danger');
                         $this->redirect('dashboard');
@@ -60,16 +61,20 @@ class DashboardController extends Controller
                     'keperluan'       => $keperluan,
                     'lokasi'          => $lokasi,
                     'photo'           => $photoPath,
+                    'remove_photo'    => $removePhoto,
                     'request_by_knrp' => $_SESSION['knrp'],
                 ]);
 
                 if ($updated) {
-                    if ($photoPath !== null && !empty($check['photo'])) {
+                    if (($photoPath !== null || $removePhoto) && !empty($check['photo']) && $check['photo'] !== $photoPath) {
                         Security::deleteFile($check['photo']);
                     }
                     AuditLog::update('fabrication_request', $id, $check, ['month' => $month, 'description' => $description, 'qty' => $qty]);
                     $this->setFlash('Permohonan berhasil diperbarui.', 'success');
                 } else {
+                    if ($photoPath !== null) {
+                        Security::deleteFile($photoPath);
+                    }
                     $this->setFlash('Gagal memperbarui permohonan.', 'danger');
                 }
                 $this->redirect('dashboard');
@@ -80,6 +85,9 @@ class DashboardController extends Controller
                     if ($requestModel->deleteRequest($id, $_SESSION['knrp'])) {
                         if (!empty($check['photo'])) {
                             Security::deleteFile($check['photo']);
+                        }
+                        if (!empty($check['result_photo'])) {
+                            Security::deleteFile($check['result_photo']);
                         }
                         AuditLog::delete('fabrication_request', $id, $check);
                         $this->setFlash('Permohonan berhasil dibatalkan dan dihapus.', 'success');
@@ -172,7 +180,7 @@ class DashboardController extends Controller
         $photoPath = null;
         if (!empty($_FILES['photo']['name'])) {
             $uploadErr = null;
-            $photoPath = Security::storeImage($_FILES['photo'], 'uploads', $uploadErr);
+            $photoPath = Security::storeImage($_FILES['photo'], 'uploads/requests', $uploadErr);
             if ($photoPath === null) {
                 return ['message' => $uploadErr ?: 'Berkas foto tidak valid.', 'type' => 'danger'];
             }
@@ -201,6 +209,9 @@ class DashboardController extends Controller
             return ['message' => 'Permohonan berhasil diajukan dan menunggu verifikasi admin.', 'type' => 'success'];
         }
 
+        if ($photoPath !== null) {
+            Security::deleteFile($photoPath);
+        }
         return ['message' => 'Gagal menyimpan permohonan ke database.', 'type' => 'danger'];
     }
 

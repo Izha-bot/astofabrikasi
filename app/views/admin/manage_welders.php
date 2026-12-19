@@ -65,19 +65,25 @@ $welderUsers = $welder_users ?? [];
             </thead>
             <tbody id="weldersTbody">
                 <?php if ($welders): $i = 1; foreach ($welders as $welder):
-                    $fallbackFoto = 'https://ui-avatars.com/api/?name=' . urlencode($welder['nama']) . '&background=059669&color=fff&size=256';
-                    $fotoUrl = Security::imageUrlOrFallback($welder['foto'] ?? '', $fallbackFoto);
+                    $fotoUrl = Security::imageUrlOrFallback($welder['foto'] ?? '', '');
                 ?>
                     <tr data-id="<?= (int) $welder['id'] ?>"
                         data-search-text="<?= Security::e(strtolower($welder['nama'] . ' ' . ($welder['user_knrp'] ?? ''))) ?>">
                         <td class="ps-4 text-muted fw-bold row-number"><?= $i++ ?></td>
                         <td>
                             <div class="d-flex align-items-center gap-3">
-                                <img src="<?= Security::e($fotoUrl) ?>"
-                                    class="table-img-thumb rounded-circle js-lightbox" alt="<?= Security::e($welder['nama']) ?>"
-                                    data-src="<?= Security::e($fotoUrl) ?>"
-                                    data-title="<?= Security::e($welder['nama']) ?>"
-                                    data-subtitle="ID: WLD-<?= str_pad((string) $welder['id'], 4, '0', STR_PAD_LEFT) ?>">
+                                <?php if ($fotoUrl !== ''): ?>
+                                    <img src="<?= Security::e($fotoUrl) ?>"
+                                        class="table-img-thumb rounded-circle js-lightbox" alt="<?= Security::e($welder['nama']) ?>"
+                                        data-src="<?= Security::e($fotoUrl) ?>"
+                                        data-title="<?= Security::e($welder['nama']) ?>"
+                                        data-subtitle="ID: WLD-<?= str_pad((string) $welder['id'], 4, '0', STR_PAD_LEFT) ?>">
+                                <?php else: ?>
+                                    <div class="d-flex align-items-center justify-content-center bg-light rounded-circle text-muted flex-shrink-0"
+                                        style="width: 46px; height: 46px; border: 1.5px solid var(--ind-border);">
+                                        <i class="fas fa-user" style="opacity: 0.55;"></i>
+                                    </div>
+                                <?php endif; ?>
                                 <div class="d-flex flex-column">
                                     <span class="fw-bold"><?= Security::e($welder['nama']) ?></span>
                                     <span class="text-muted small">WLD-<?= str_pad((string) $welder['id'], 4, '0', STR_PAD_LEFT) ?></span>
@@ -234,6 +240,10 @@ $welderUsers = $welder_users ?? [];
                             <img src="" id="editWelderPreview" alt="Preview" class="js-lightbox" data-title="Foto Welder">
                             <span class="small text-muted">Klik gambar untuk memperbesar.</span>
                         </div>
+                        <div class="form-check mt-2 d-none" id="editWelderRemoveFotoWrap">
+                            <input class="form-check-input" type="checkbox" id="editWelderRemoveFoto" name="remove_foto" value="1">
+                            <label class="form-check-label small text-danger" for="editWelderRemoveFoto">Hapus foto welder saat disimpan</label>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -292,14 +302,33 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('editWelderNama').value = editBtn.dataset.nama || '';
             document.getElementById('editWelderUserId').value = editBtn.dataset.userId || '';
             document.getElementById('editWelderActive').value = editBtn.dataset.isActive || '1';
-            document.getElementById('editWelderFoto').value = '';
+            const fotoInput = document.getElementById('editWelderFoto');
+            const remWrap = document.getElementById('editWelderRemoveFotoWrap');
+            const remCheck = document.getElementById('editWelderRemoveFoto');
+            if (fotoInput) fotoInput.value = '';
+            if (remCheck) remCheck.checked = false;
+
             const prevImg = document.getElementById('editWelderPreview');
             const prevWrap = document.getElementById('editWelderPreviewWrap');
             if (editBtn.dataset.foto) {
                 prevImg.src = editBtn.dataset.foto;
                 prevImg.dataset.src = editBtn.dataset.foto;
+                prevImg.dataset.existingSrc = editBtn.dataset.foto;
                 prevImg.dataset.hasExisting = '1';
                 prevWrap.classList.remove('d-none');
+                remWrap?.classList.remove('d-none');
+            } else {
+                prevImg.src = '';
+                delete prevImg.dataset.existingSrc;
+                delete prevImg.dataset.hasExisting;
+                prevWrap.classList.add('d-none');
+                remWrap?.classList.add('d-none');
+            }
+            if (fotoInput && remCheck && !fotoInput.dataset.removeSyncBound) {
+                fotoInput.dataset.removeSyncBound = '1';
+                fotoInput.addEventListener('change', function () {
+                    if (this.files && this.files.length > 0) remCheck.checked = false;
+                });
             }
             bootstrap.Modal.getOrCreateInstance(document.getElementById('editWelderModal')).show();
             return;

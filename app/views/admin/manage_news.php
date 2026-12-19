@@ -222,6 +222,10 @@ $newsList = $news_list ?? [];
                             <img src="" id="editNewsThumbPreview" alt="Preview" class="js-lightbox" data-title="Thumbnail Berita">
                             <span class="small text-muted">Klik gambar untuk memperbesar.</span>
                         </div>
+                        <div class="form-check mt-2 d-none" id="editNewsRemoveThumbWrap">
+                            <input class="form-check-input" type="checkbox" id="edit_remove_thumbnail" name="remove_thumbnail" value="1">
+                            <label class="form-check-label small text-danger" for="edit_remove_thumbnail">Hapus thumbnail saat disimpan</label>
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="edit_summary">Ringkasan Singkat</label>
@@ -291,18 +295,33 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('edit_summary').value = editBtn.dataset.summary || '';
             document.getElementById('edit_content').value = editBtn.dataset.content || '';
             document.getElementById('edit_status').value = editBtn.dataset.status || 'Draft';
-            document.getElementById('edit_thumb').value = '';
+            const thumbInput = document.getElementById('edit_thumb');
+            const remWrap = document.getElementById('editNewsRemoveThumbWrap');
+            const remCheck = document.getElementById('edit_remove_thumbnail');
+            if (thumbInput) thumbInput.value = '';
+            if (remCheck) remCheck.checked = false;
 
             const prevImg = document.getElementById('editNewsThumbPreview');
             const prevWrap = document.getElementById('editNewsThumbWrap');
             if (editBtn.dataset.thumbnail) {
                 prevImg.src = editBtn.dataset.thumbnail;
                 prevImg.dataset.src = editBtn.dataset.thumbnail;
+                prevImg.dataset.existingSrc = editBtn.dataset.thumbnail;
                 prevImg.dataset.hasExisting = '1';
                 prevWrap.classList.remove('d-none');
+                remWrap?.classList.remove('d-none');
             } else {
+                prevImg.src = '';
+                delete prevImg.dataset.existingSrc;
                 delete prevImg.dataset.hasExisting;
                 prevWrap.classList.add('d-none');
+                remWrap?.classList.add('d-none');
+            }
+            if (thumbInput && remCheck && !thumbInput.dataset.removeSyncBound) {
+                thumbInput.dataset.removeSyncBound = '1';
+                thumbInput.addEventListener('change', function () {
+                    if (this.files && this.files.length > 0) remCheck.checked = false;
+                });
             }
             bootstrap.Modal.getOrCreateInstance(document.getElementById('editNewsModal')).show();
             return;

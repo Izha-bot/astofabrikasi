@@ -5,9 +5,6 @@ $activeWelders = $active_welders ?? [];
 $isLoggedIn = !empty($_SESSION['is_logged_in']);
 $role = $_SESSION['role'] ?? '';
 $dashboardPath = $role === 'admin' ? 'admin' : ($role === 'welder' ? 'welder' : 'dashboard');
-
-$defaultNewsImg = 'https://images.unsplash.com/photo-1572949645841-094f3a9c4c94?auto=format&fit=crop&w=800&q=80';
-$defaultReqImg = 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=800&q=80';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -117,20 +114,22 @@ $defaultReqImg = 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?a
                 <?php if (!empty($latestNews)): ?>
                     <?php $delay = 50;
                     foreach ($latestNews as $news):
-                        $thumbUrl = Security::imageUrlOrFallback($news['thumbnail'] ?? '', $defaultNewsImg);
+                        $thumbUrl = Security::imageUrlOrFallback($news['thumbnail'] ?? '', '');
                         $pubDate = !empty($news['published_at']) ? $news['published_at'] : ($news['created_at'] ?? 'now');
                     ?>
                         <div class="col-md-6 col-lg-4" data-aos="fade-up" data-aos-delay="<?= $delay ?>">
                             <article class="custom-card">
-                                <div class="card-img-wrap">
-                                    <img src="<?= Security::e($thumbUrl) ?>"
-                                        alt="<?= Security::e($news['title']) ?>"
-                                        class="card-img js-lightbox"
-                                        data-src="<?= Security::e($thumbUrl) ?>"
-                                        data-title="<?= Security::e($news['title']) ?>"
-                                        data-subtitle="<?= Security::e($news['category'] ?: 'Berita Fabrikasi') ?>">
-                                    <span class="img-zoom-pill"><i class="fas fa-search-plus me-1"></i> Perbesar</span>
-                                </div>
+                                <?php if ($thumbUrl !== ''): ?>
+                                    <div class="card-img-wrap">
+                                        <img src="<?= Security::e($thumbUrl) ?>"
+                                            alt="<?= Security::e($news['title']) ?>"
+                                            class="card-img js-lightbox"
+                                            data-src="<?= Security::e($thumbUrl) ?>"
+                                            data-title="<?= Security::e($news['title']) ?>"
+                                            data-subtitle="<?= Security::e($news['category'] ?: 'Berita Fabrikasi') ?>">
+                                        <span class="img-zoom-pill"><i class="fas fa-search-plus me-1"></i> Perbesar</span>
+                                    </div>
+                                <?php endif; ?>
                                 <div class="card-content">
                                     <span class="card-category"><?= Security::e($news['category'] ?: 'Informasi') ?></span>
                                     <h3 class="card-title"><?= Security::e($news['title']) ?></h3>
@@ -177,7 +176,8 @@ $defaultReqImg = 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?a
                             : (in_array($stLower, ['ditugaskan', 'dalam proses', 'progress'], true)
                                 ? 'status-process'
                                 : (in_array($stLower, ['diajukan', 'pending', 'open', 'diverifikasi'], true) ? 'status-pending' : 'status-other'));
-                        $cardPhoto = Security::imageUrlOrFallback($card['photo'] ?? '', $defaultReqImg);
+                        $reqPhotoUrl = Security::imageUrlOrFallback($card['photo'] ?? '', '');
+                        $resPhotoUrl = Security::imageUrlOrFallback($card['result_photo'] ?? '', '');
                     ?>
                         <div class="col-md-6 col-lg-4" data-aos="fade-up" data-aos-delay="<?= $delay ?>">
                             <div class="custom-card report-card-btn" style="cursor: pointer;"
@@ -189,17 +189,55 @@ $defaultReqImg = 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?a
                                 data-status="<?= Security::e($cardStatus) ?>"
                                 data-status-class="<?= Security::e($sClass) ?>"
                                 data-welder="<?= Security::e($card['welder_nama'] ?? 'Belum ditugaskan') ?>"
-                                data-photo="<?= Security::e($cardPhoto) ?>">
+                                data-photo="<?= Security::e($reqPhotoUrl) ?>"
+                                data-result-photo="<?= Security::e($resPhotoUrl) ?>">
 
-                                <div class="card-img-wrap" style="height: 175px;">
-                                    <img src="<?= Security::e($cardPhoto) ?>"
-                                        alt="Foto laporan"
-                                        class="card-img js-lightbox"
-                                        data-src="<?= Security::e($cardPhoto) ?>"
-                                        data-title="<?= Security::e($card['description'] ?? 'Foto Laporan') ?>"
-                                        data-subtitle="<?= Security::e($card['lokasi'] ?? '') ?>">
-                                    <span class="img-zoom-pill"><i class="fas fa-search-plus me-1"></i> Perbesar</span>
-                                </div>
+                                <?php if ($reqPhotoUrl !== '' && $resPhotoUrl !== ''): ?>
+                                    <div class="card-img-wrap card-img-split" style="height: 175px;">
+                                        <div class="card-img-slot">
+                                            <img src="<?= Security::e($reqPhotoUrl) ?>"
+                                                alt="Foto Request"
+                                                class="card-img js-lightbox"
+                                                data-src="<?= Security::e($reqPhotoUrl) ?>"
+                                                data-title="<?= Security::e(($card['description'] ?? 'Laporan') . ' — Foto Request') ?>"
+                                                data-subtitle="<?= Security::e($card['lokasi'] ?? '') ?>">
+                                            <span class="img-role-badge img-role-req">Request</span>
+                                            <span class="img-zoom-pill"><i class="fas fa-search-plus"></i></span>
+                                        </div>
+                                        <div class="card-img-slot">
+                                            <img src="<?= Security::e($resPhotoUrl) ?>"
+                                                alt="Foto Hasil Pengerjaan"
+                                                class="card-img js-lightbox"
+                                                data-src="<?= Security::e($resPhotoUrl) ?>"
+                                                data-title="<?= Security::e(($card['description'] ?? 'Laporan') . ' — Foto Hasil Pengerjaan') ?>"
+                                                data-subtitle="<?= Security::e($card['lokasi'] ?? '') ?>">
+                                            <span class="img-role-badge img-role-res">Hasil</span>
+                                            <span class="img-zoom-pill"><i class="fas fa-search-plus"></i></span>
+                                        </div>
+                                    </div>
+                                <?php elseif ($reqPhotoUrl !== ''): ?>
+                                    <div class="card-img-wrap" style="height: 175px;">
+                                        <img src="<?= Security::e($reqPhotoUrl) ?>"
+                                            alt="Foto Request"
+                                            class="card-img js-lightbox"
+                                            data-src="<?= Security::e($reqPhotoUrl) ?>"
+                                            data-title="<?= Security::e(($card['description'] ?? 'Laporan') . ' — Foto Request') ?>"
+                                            data-subtitle="<?= Security::e($card['lokasi'] ?? '') ?>">
+                                        <span class="img-role-badge img-role-req">Request</span>
+                                        <span class="img-zoom-pill"><i class="fas fa-search-plus me-1"></i> Perbesar</span>
+                                    </div>
+                                <?php elseif ($resPhotoUrl !== ''): ?>
+                                    <div class="card-img-wrap" style="height: 175px;">
+                                        <img src="<?= Security::e($resPhotoUrl) ?>"
+                                            alt="Foto Hasil Pengerjaan"
+                                            class="card-img js-lightbox"
+                                            data-src="<?= Security::e($resPhotoUrl) ?>"
+                                            data-title="<?= Security::e(($card['description'] ?? 'Laporan') . ' — Foto Hasil Pengerjaan') ?>"
+                                            data-subtitle="<?= Security::e($card['lokasi'] ?? '') ?>">
+                                        <span class="img-role-badge img-role-res">Hasil</span>
+                                        <span class="img-zoom-pill"><i class="fas fa-search-plus me-1"></i> Perbesar</span>
+                                    </div>
+                                <?php endif; ?>
                                 <div class="card-content">
                                     <span class="card-category">
                                         <i class="fas fa-map-marker-alt me-1"></i><?= Security::e($card['lokasi'] ?: 'Area Workshop') ?>
@@ -241,20 +279,21 @@ $defaultReqImg = 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?a
                 <?php if (!empty($activeWelders)): ?>
                     <?php $delay = 50;
                     foreach ($activeWelders as $welder):
-                        $fallbackAvatar = 'https://ui-avatars.com/api/?name=' . urlencode($welder['nama']) . '&background=059669&color=fff&size=400';
-                        $welderPhoto = Security::imageUrlOrFallback($welder['foto'] ?? '', $fallbackAvatar);
+                        $welderPhoto = Security::imageUrlOrFallback($welder['foto'] ?? '', '');
                     ?>
                         <div class="col-sm-6 col-md-4 col-lg-3" data-aos="fade-up" data-aos-delay="<?= $delay ?>">
                             <article class="custom-card text-center">
-                                <div class="card-img-wrap" style="height: 210px;">
-                                    <img src="<?= Security::e($welderPhoto) ?>"
-                                        alt="<?= Security::e($welder['nama']) ?>"
-                                        class="card-img js-lightbox"
-                                        data-src="<?= Security::e($welderPhoto) ?>"
-                                        data-title="<?= Security::e($welder['nama']) ?>"
-                                        data-subtitle="Teknisi Las Aktif — KPP Mining">
-                                    <span class="img-zoom-pill"><i class="fas fa-search-plus me-1"></i> Perbesar</span>
-                                </div>
+                                <?php if ($welderPhoto !== ''): ?>
+                                    <div class="card-img-wrap" style="height: 210px;">
+                                        <img src="<?= Security::e($welderPhoto) ?>"
+                                            alt="<?= Security::e($welder['nama']) ?>"
+                                            class="card-img js-lightbox"
+                                            data-src="<?= Security::e($welderPhoto) ?>"
+                                            data-title="<?= Security::e($welder['nama']) ?>"
+                                            data-subtitle="Teknisi Las Aktif — KPP Mining">
+                                        <span class="img-zoom-pill"><i class="fas fa-search-plus me-1"></i> Perbesar</span>
+                                    </div>
+                                <?php endif; ?>
                                 <div class="card-content py-3">
                                     <h3 class="card-title mb-2" style="font-size: 1rem;"><?= Security::e($welder['nama']) ?></h3>
                                     <div>
@@ -302,11 +341,25 @@ $defaultReqImg = 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?a
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
                 </div>
                 <div class="modal-body p-4">
-                    <div class="position-relative mb-3">
-                        <img src="" id="pubRepPhoto" alt="Foto Laporan"
-                            class="w-100 rounded-3 border js-lightbox"
-                            style="height: 210px; object-fit: cover;" title="Klik untuk memperbesar">
-                        <span class="img-zoom-pill" style="opacity: 1;"><i class="fas fa-search-plus me-1"></i> Klik untuk perbesar</span>
+                    <div class="row g-2 mb-3 d-none" id="pubRepImagesRow">
+                        <div class="col-12 d-none" id="pubRepPhotoWrap">
+                            <span class="badge bg-light text-dark border mb-1"><i class="fas fa-clipboard-list text-primary me-1"></i> Foto Request</span>
+                            <div class="position-relative">
+                                <img src="" id="pubRepPhoto" alt="Foto Request"
+                                    class="w-100 rounded-3 border js-lightbox"
+                                    style="height: 195px; object-fit: cover;" title="Klik untuk memperbesar">
+                                <span class="img-zoom-pill" style="opacity: 1;"><i class="fas fa-search-plus"></i></span>
+                            </div>
+                        </div>
+                        <div class="col-12 d-none" id="pubRepResultPhotoWrap">
+                            <span class="badge bg-light text-success border mb-1"><i class="fas fa-check-circle text-success me-1"></i> Foto Hasil Pengerjaan</span>
+                            <div class="position-relative">
+                                <img src="" id="pubRepResultPhoto" alt="Foto Hasil Pengerjaan"
+                                    class="w-100 rounded-3 border js-lightbox"
+                                    style="height: 195px; object-fit: cover;" title="Klik untuk memperbesar">
+                                <span class="img-zoom-pill" style="opacity: 1;"><i class="fas fa-search-plus"></i></span>
+                            </div>
+                        </div>
                     </div>
                     <dl class="row mb-0" style="font-size: 0.92rem;">
                         <dt class="col-sm-4 text-muted mb-2">Pekerjaan</dt>
@@ -341,10 +394,42 @@ $defaultReqImg = 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?a
             card.addEventListener('click', function (e) {
                 if (e.target.closest('.js-lightbox')) return;
                 document.getElementById('pubRepId').textContent = '#REQ-' + String(card.dataset.id || '0').padStart(4, '0');
+                const imgRow = document.getElementById('pubRepImagesRow');
+                const photoWrap = document.getElementById('pubRepPhotoWrap');
                 const photoImg = document.getElementById('pubRepPhoto');
-                photoImg.src = card.dataset.photo || '';
-                photoImg.dataset.src = card.dataset.photo || '';
-                photoImg.dataset.title = card.dataset.description || 'Foto Laporan';
+                const resultWrap = document.getElementById('pubRepResultPhotoWrap');
+                const resultImg = document.getElementById('pubRepResultPhoto');
+
+                const reqUrl = card.dataset.photo || '';
+                const resUrl = card.dataset.resultPhoto || '';
+
+                if (reqUrl) {
+                    photoImg.src = reqUrl;
+                    photoImg.dataset.src = reqUrl;
+                    photoImg.dataset.title = (card.dataset.description || 'Laporan') + ' — Foto Request';
+                    photoWrap.classList.remove('d-none');
+                    photoWrap.className = resUrl ? 'col-6' : 'col-12';
+                } else {
+                    photoImg.src = '';
+                    photoWrap.classList.add('d-none');
+                }
+
+                if (resUrl) {
+                    resultImg.src = resUrl;
+                    resultImg.dataset.src = resUrl;
+                    resultImg.dataset.title = (card.dataset.description || 'Laporan') + ' — Foto Hasil Pengerjaan';
+                    resultWrap.classList.remove('d-none');
+                    resultWrap.className = reqUrl ? 'col-6' : 'col-12';
+                } else {
+                    resultImg.src = '';
+                    resultWrap.classList.add('d-none');
+                }
+
+                if (reqUrl || resUrl) {
+                    imgRow.classList.remove('d-none');
+                } else {
+                    imgRow.classList.add('d-none');
+                }
 
                 document.getElementById('pubRepDesc').textContent = card.dataset.description || '-';
                 document.getElementById('pubRepLokasi').textContent = card.dataset.lokasi || '-';

@@ -14,6 +14,7 @@ $statusCounts = [
     'Selesai'  => $totalSelesai,
 ];
 $monthCounts = $month_counts ?? [];
+require_once dirname(__DIR__) . '/templates/request_thumbs.php';
 ?>
 
 <!-- Welcome & Quick Actions -->
@@ -186,6 +187,7 @@ $monthCounts = $month_counts ?? [];
                             $statusCategory = 'selesai';
                         }
                         $photoUrl = Security::imageUrlOrFallback($req['photo'] ?? '', '');
+                        $resultPhotoUrl = Security::imageUrlOrFallback($req['result_photo'] ?? '', '');
                     ?>
                         <tr data-id="<?= (int) ($req['id'] ?? 0) ?>"
                             data-status-category="<?= $statusCategory ?>"
@@ -196,18 +198,7 @@ $monthCounts = $month_counts ?? [];
                             <td class="text-muted fw-bold row-number"><?= $no++ ?></td>
                             <td>
                                 <div class="d-flex align-items-center gap-3">
-                                    <?php if ($photoUrl !== ''): ?>
-                                        <img src="<?= Security::e($photoUrl) ?>"
-                                            alt="Foto Kerusakan" class="table-img-thumb js-lightbox"
-                                            data-src="<?= Security::e($photoUrl) ?>"
-                                            data-title="<?= Security::e($req['description'] ?? 'Foto Kerusakan') ?>"
-                                            data-subtitle="<?= Security::e($req['lokasi'] ?? '') ?>">
-                                    <?php else: ?>
-                                        <div class="d-flex align-items-center justify-content-center bg-light rounded text-muted flex-shrink-0"
-                                            style="width: 46px; height: 46px; border: 1.5px solid var(--ind-border);">
-                                            <i class="fas fa-image" style="opacity: 0.55;"></i>
-                                        </div>
-                                    <?php endif; ?>
+                                    <?= render_request_thumbs($photoUrl, $resultPhotoUrl, (string) ($req['description'] ?? ''), (string) ($req['lokasi'] ?? '')) ?>
                                     <div class="d-flex flex-column" style="max-width: 240px;">
                                         <span class="fw-bold text-truncate" title="<?= Security::e($req['description'] ?? '-') ?>">
                                             <?= Security::e($req['description'] ?? '-') ?>
@@ -276,11 +267,16 @@ $monthCounts = $month_counts ?? [];
                                         data-welder-id="<?= (int) ($req['welder_id'] ?? 0) ?>"
                                         data-remark="<?= Security::e($req['remark'] ?? '') ?>"
                                         data-photo="<?= Security::e($photoUrl) ?>"
+                                        data-result-photo="<?= Security::e($resultPhotoUrl) ?>"
                                         title="Edit Detail">
                                         <i class="fas fa-edit"></i>
                                     </button>
                                     <button type="button" class="btn btn-sm btn-outline-secondary photo-report-btn"
-                                        data-id="<?= (int) $req['id'] ?>" title="Ganti Foto">
+                                        data-id="<?= (int) $req['id'] ?>"
+                                        data-desc="<?= Security::e($req['description'] ?? '') ?>"
+                                        data-photo="<?= Security::e($photoUrl) ?>"
+                                        data-result-photo="<?= Security::e($resultPhotoUrl) ?>"
+                                        title="Kelola Foto Request &amp; Hasil">
                                         <i class="fas fa-camera"></i>
                                     </button>
                                     <a class="btn btn-sm btn-outline-danger"

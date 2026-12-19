@@ -4,6 +4,7 @@ $totalPermohonan = count($requests);
 $totalPending = count(array_filter($requests, fn($r) => in_array($r['status'], ['Draft', 'Open', 'Diajukan', 'Diverifikasi'], true)));
 $totalProses = count(array_filter($requests, fn($r) => in_array($r['status'], ['Ditugaskan', 'Dalam Proses'], true)));
 $totalSelesai = count(array_filter($requests, fn($r) => in_array($r['status'], ['Selesai', 'Ditutup'], true)));
+require_once dirname(__DIR__) . '/templates/request_thumbs.php';
 ?>
 
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
@@ -76,24 +77,14 @@ $totalSelesai = count(array_filter($requests, fn($r) => in_array($r['status'], [
                 <?php if (!empty($requests)): $no = 1; foreach ($requests as $req):
                     $st = $req['status'] ?? 'Draft';
                     $photoUrl = Security::imageUrlOrFallback($req['photo'] ?? '', '');
+                    $resultPhotoUrl = Security::imageUrlOrFallback($req['result_photo'] ?? '', '');
                     $canEdit = Security::canUserEdit($st);
                 ?>
                     <tr data-search-text="<?= Security::e(strtolower(($req['description'] ?? '') . ' ' . ($req['lokasi'] ?? '') . ' ' . ($req['month'] ?? '') . ' ' . $st)) ?>">
                         <td class="ps-4 text-muted fw-bold row-number"><?= $no++ ?></td>
                         <td>
                             <div class="d-flex align-items-center gap-3">
-                                <?php if ($photoUrl !== ''): ?>
-                                    <img src="<?= Security::e($photoUrl) ?>" alt="Foto Permohonan"
-                                        class="table-img-thumb js-lightbox"
-                                        data-src="<?= Security::e($photoUrl) ?>"
-                                        data-title="<?= Security::e($req['description'] ?? 'Foto Permohonan') ?>"
-                                        data-subtitle="<?= Security::e($req['lokasi'] ?? '') ?>">
-                                <?php else: ?>
-                                    <div class="d-flex align-items-center justify-content-center bg-light rounded text-muted flex-shrink-0"
-                                        style="width: 46px; height: 46px; border: 1.5px solid var(--ind-border);">
-                                        <i class="fas fa-image" style="opacity: 0.55;"></i>
-                                    </div>
-                                <?php endif; ?>
+                                <?= render_request_thumbs($photoUrl, $resultPhotoUrl, (string) ($req['description'] ?? ''), (string) ($req['lokasi'] ?? '')) ?>
                                 <div class="d-flex flex-column" style="max-width: 240px;">
                                     <span class="fw-bold text-truncate" title="<?= Security::e($req['description'] ?? '') ?>">
                                         <?= Security::e($req['description'] ?? '') ?>
@@ -133,7 +124,8 @@ $totalSelesai = count(array_filter($requests, fn($r) => in_array($r['status'], [
                                     data-location="<?= Security::e($req['lokasi'] ?? '') ?>"
                                     data-welder="<?= Security::e($req['welder_nama'] ?? 'Belum ditugaskan') ?>"
                                     data-remark="<?= Security::e($req['remark'] ?? '-') ?>"
-                                    data-photo="<?= Security::e($photoUrl) ?>">
+                                    data-photo="<?= Security::e($photoUrl) ?>"
+                                    data-result-photo="<?= Security::e($resultPhotoUrl) ?>">
                                     <i class="fas fa-eye"></i>
                                 </button>
 
@@ -205,9 +197,17 @@ $totalSelesai = count(array_filter($requests, fn($r) => in_array($r['status'], [
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body">
-                <div class="mb-3 d-none" id="uDetPhotoWrap">
-                    <img src="" id="uDetPhoto" alt="Foto Permohonan" class="w-100 rounded-3 border js-lightbox"
-                         style="max-height: 220px; object-fit: cover;" title="Klik untuk memperbesar">
+                <div class="row g-2 mb-3 d-none" id="uDetImagesRow">
+                    <div class="col-12 d-none" id="uDetPhotoWrap">
+                        <span class="badge bg-light text-dark border mb-1"><i class="fas fa-clipboard-list text-primary me-1"></i> Foto Request</span>
+                        <img src="" id="uDetPhoto" alt="Foto Request" class="w-100 rounded-3 border js-lightbox"
+                             style="max-height: 200px; object-fit: cover;" title="Klik untuk memperbesar">
+                    </div>
+                    <div class="col-12 d-none" id="uDetResultPhotoWrap">
+                        <span class="badge bg-light text-success border mb-1"><i class="fas fa-check-circle text-success me-1"></i> Foto Hasil Pengerjaan</span>
+                        <img src="" id="uDetResultPhoto" alt="Foto Hasil Pengerjaan" class="w-100 rounded-3 border js-lightbox"
+                             style="max-height: 200px; object-fit: cover;" title="Klik untuk memperbesar">
+                    </div>
                 </div>
                 <dl class="row mb-0 small">
                     <dt class="col-sm-4 text-muted mb-2">Deskripsi</dt>
@@ -268,11 +268,15 @@ $totalSelesai = count(array_filter($requests, fn($r) => in_array($r['status'], [
                             <input type="text" class="form-control" id="uEditLokasi" name="lokasi" required>
                         </div>
                         <div class="col-12">
-                            <label class="form-label" for="uEditPhoto">Ganti Lampiran Foto (Opsional)</label>
+                            <label class="form-label" for="uEditPhoto">Ganti Foto Request (Opsional)</label>
                             <input type="file" class="form-control" id="uEditPhoto" name="photo" accept="image/jpeg,image/png,image/gif,image/webp">
                             <div class="image-preview-box d-none" id="uEditPhotoWrap">
-                                <img src="" id="uEditPhotoPreview" alt="Preview" class="js-lightbox" data-title="Foto Permohonan">
+                                <img src="" id="uEditPhotoPreview" alt="Preview" class="js-lightbox" data-title="Foto Request">
                                 <span class="small text-muted">Klik gambar untuk memperbesar.</span>
+                            </div>
+                            <div class="form-check mt-2 d-none" id="uEditRemovePhotoWrap">
+                                <input class="form-check-input" type="checkbox" id="uEditRemovePhoto" name="remove_photo" value="1">
+                                <label class="form-check-label small text-danger" for="uEditRemovePhoto">Hapus foto Request saat disimpan</label>
                             </div>
                         </div>
                     </div>
@@ -373,15 +377,40 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('uDetRemark').textContent = detBtn.dataset.remark || '-';
             document.getElementById('uDetStatus').textContent = detBtn.dataset.status || '-';
 
+            const imgRow = document.getElementById('uDetImagesRow');
             const pWrap = document.getElementById('uDetPhotoWrap');
             const pImg = document.getElementById('uDetPhoto');
-            if (detBtn.dataset.photo) {
-                pImg.src = detBtn.dataset.photo;
-                pImg.dataset.src = detBtn.dataset.photo;
-                pImg.dataset.title = detBtn.dataset.desc || 'Foto Permohonan';
+            const rWrap = document.getElementById('uDetResultPhotoWrap');
+            const rImg = document.getElementById('uDetResultPhoto');
+            const reqUrl = detBtn.dataset.photo || '';
+            const resUrl = detBtn.dataset.resultPhoto || '';
+
+            if (reqUrl) {
+                pImg.src = reqUrl;
+                pImg.dataset.src = reqUrl;
+                pImg.dataset.title = `${detBtn.dataset.desc || 'Permohonan'} — Foto Request`;
                 pWrap.classList.remove('d-none');
+                pWrap.className = resUrl ? 'col-6' : 'col-12';
             } else {
+                pImg.src = '';
                 pWrap.classList.add('d-none');
+            }
+
+            if (resUrl) {
+                rImg.src = resUrl;
+                rImg.dataset.src = resUrl;
+                rImg.dataset.title = `${detBtn.dataset.desc || 'Permohonan'} — Foto Hasil Pengerjaan`;
+                rWrap.classList.remove('d-none');
+                rWrap.className = reqUrl ? 'col-6' : 'col-12';
+            } else {
+                rImg.src = '';
+                rWrap.classList.add('d-none');
+            }
+
+            if (reqUrl || resUrl) {
+                imgRow.classList.remove('d-none');
+            } else {
+                imgRow.classList.add('d-none');
             }
             bootstrap.Modal.getOrCreateInstance(document.getElementById('userDetailModal')).show();
             return;
@@ -395,18 +424,33 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('uEditDesc').value = editBtn.dataset.desc || '';
             document.getElementById('uEditKeperluan').value = editBtn.dataset.keperluan || '';
             document.getElementById('uEditLokasi').value = editBtn.dataset.lokasi || '';
-            document.getElementById('uEditPhoto').value = '';
+            const uPhotoInput = document.getElementById('uEditPhoto');
+            const uRemWrap = document.getElementById('uEditRemovePhotoWrap');
+            const uRemCheck = document.getElementById('uEditRemovePhoto');
+            if (uPhotoInput) uPhotoInput.value = '';
+            if (uRemCheck) uRemCheck.checked = false;
 
             const pWrap = document.getElementById('uEditPhotoWrap');
             const pImg = document.getElementById('uEditPhotoPreview');
             if (editBtn.dataset.photo) {
                 pImg.src = editBtn.dataset.photo;
                 pImg.dataset.src = editBtn.dataset.photo;
+                pImg.dataset.existingSrc = editBtn.dataset.photo;
                 pImg.dataset.hasExisting = '1';
                 pWrap.classList.remove('d-none');
+                uRemWrap?.classList.remove('d-none');
             } else {
+                pImg.src = '';
+                delete pImg.dataset.existingSrc;
                 delete pImg.dataset.hasExisting;
                 pWrap.classList.add('d-none');
+                uRemWrap?.classList.add('d-none');
+            }
+            if (uPhotoInput && uRemCheck && !uPhotoInput.dataset.removeSyncBound) {
+                uPhotoInput.dataset.removeSyncBound = '1';
+                uPhotoInput.addEventListener('change', function () {
+                    if (this.files && this.files.length > 0) uRemCheck.checked = false;
+                });
             }
             bootstrap.Modal.getOrCreateInstance(document.getElementById('userEditModal')).show();
             return;

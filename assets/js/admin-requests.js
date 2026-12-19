@@ -26,10 +26,56 @@
             rowsPerPage: 10,
         });
 
-        // Image previews for add/edit/photo modals
+        // Image previews for add/edit/photo modals (Request & Hasil Pengerjaan)
         AstoUI.bindImagePreview('#addFoto', '#addFotoPreview', '#addFotoPreviewWrap');
+        AstoUI.bindImagePreview('#addResultFoto', '#addResultFotoPreview', '#addResultFotoPreviewWrap');
         AstoUI.bindImagePreview('#editFoto', '#editFotoPreview', '#editFotoPreviewWrap');
+        AstoUI.bindImagePreview('#editResultFoto', '#editResultFotoPreview', '#editResultFotoPreviewWrap');
         AstoUI.bindImagePreview('#photoFile', '#photoFilePreview', '#photoFilePreviewWrap');
+        AstoUI.bindImagePreview('#photoResultFile', '#photoResultFilePreview', '#photoResultFilePreviewWrap');
+
+        function setModalImageState({ inputId, previewId, wrapId, removeWrapId, removeCheckId, emptyNoteId, existingUrl }) {
+            const input = document.getElementById(inputId);
+            const preview = document.getElementById(previewId);
+            const wrap = document.getElementById(wrapId);
+            const removeWrap = removeWrapId ? document.getElementById(removeWrapId) : null;
+            const removeCheck = removeCheckId ? document.getElementById(removeCheckId) : null;
+            const emptyNote = emptyNoteId ? document.getElementById(emptyNoteId) : null;
+
+            if (input) input.value = '';
+            if (removeCheck) removeCheck.checked = false;
+
+            if (existingUrl) {
+                if (preview) {
+                    preview.src = existingUrl;
+                    preview.dataset.src = existingUrl;
+                    preview.dataset.existingSrc = existingUrl;
+                    preview.dataset.hasExisting = '1';
+                }
+                wrap?.classList.remove('d-none');
+                removeWrap?.classList.remove('d-none');
+                emptyNote?.classList.add('d-none');
+            } else {
+                if (preview) {
+                    preview.src = '';
+                    delete preview.dataset.src;
+                    delete preview.dataset.existingSrc;
+                    delete preview.dataset.hasExisting;
+                }
+                wrap?.classList.add('d-none');
+                removeWrap?.classList.add('d-none');
+                emptyNote?.classList.remove('d-none');
+            }
+
+            if (input && removeCheck && !input.dataset.removeSyncBound) {
+                input.dataset.removeSyncBound = '1';
+                input.addEventListener('change', function () {
+                    if (this.files && this.files.length > 0) {
+                        removeCheck.checked = false;
+                    }
+                });
+            }
+        }
 
         // Helper for AJAX submit with validation, loading, and toast
         async function submitAjaxForm(form, actionName, modalId, confirmOpts = null) {
@@ -89,16 +135,39 @@
                         document.getElementById('detailReqStatus').textContent = d.status || '-';
                         document.getElementById('detailReqRemark').textContent = d.remark || '-';
 
+                        const imagesCol = document.getElementById('detailReqImagesCol');
                         const photoWrap = document.getElementById('detailReqPhotoWrap');
                         const photoImg = document.getElementById('detailReqPhoto');
-                        if (d.photo) {
-                            const url = `${baseUrl}/${d.photo.replace(/^\/+/, '')}`;
-                            photoImg.src = url;
-                            photoImg.dataset.src = url;
-                            photoImg.dataset.title = d.description || 'Foto Laporan';
+                        const resultWrap = document.getElementById('detailReqResultPhotoWrap');
+                        const resultImg = document.getElementById('detailReqResultPhoto');
+
+                        const reqUrl = d.photo_url || (d.photo ? `${baseUrl}/${d.photo.replace(/^\/+/, '')}` : '');
+                        const resUrl = d.result_photo_url || (d.result_photo ? `${baseUrl}/${d.result_photo.replace(/^\/+/, '')}` : '');
+
+                        if (reqUrl) {
+                            photoImg.src = reqUrl;
+                            photoImg.dataset.src = reqUrl;
+                            photoImg.dataset.title = `${d.description || 'Laporan'} — Foto Request`;
                             photoWrap.classList.remove('d-none');
                         } else {
+                            photoImg.src = '';
                             photoWrap.classList.add('d-none');
+                        }
+
+                        if (resUrl) {
+                            resultImg.src = resUrl;
+                            resultImg.dataset.src = resUrl;
+                            resultImg.dataset.title = `${d.description || 'Laporan'} — Foto Hasil Pengerjaan`;
+                            resultWrap.classList.remove('d-none');
+                        } else {
+                            resultImg.src = '';
+                            resultWrap.classList.add('d-none');
+                        }
+
+                        if (reqUrl || resUrl) {
+                            imagesCol?.classList.remove('d-none');
+                        } else {
+                            imagesCol?.classList.add('d-none');
                         }
 
                         const assessWrap = document.getElementById('detailReqAssessmentWrap');
@@ -154,19 +223,22 @@
                 document.getElementById('editLokasi').value = editBtn.dataset.lokasi || '';
                 document.getElementById('editRemark').value = editBtn.dataset.remark || '';
 
-                const editFotoInput = document.getElementById('editFoto');
-                if (editFotoInput) editFotoInput.value = '';
-                const previewWrap = document.getElementById('editFotoPreviewWrap');
-                const previewImg = document.getElementById('editFotoPreview');
-                if (editBtn.dataset.photo) {
-                    previewImg.src = editBtn.dataset.photo;
-                    previewImg.dataset.src = editBtn.dataset.photo;
-                    previewImg.dataset.hasExisting = '1';
-                    previewWrap.classList.remove('d-none');
-                } else {
-                    delete previewImg.dataset.hasExisting;
-                    previewWrap.classList.add('d-none');
-                }
+                setModalImageState({
+                    inputId: 'editFoto',
+                    previewId: 'editFotoPreview',
+                    wrapId: 'editFotoPreviewWrap',
+                    removeWrapId: 'editRemovePhotoWrap',
+                    removeCheckId: 'editRemovePhoto',
+                    existingUrl: editBtn.dataset.photo || '',
+                });
+                setModalImageState({
+                    inputId: 'editResultFoto',
+                    previewId: 'editResultFotoPreview',
+                    wrapId: 'editResultFotoPreviewWrap',
+                    removeWrapId: 'editRemoveResultPhotoWrap',
+                    removeCheckId: 'editRemoveResultPhoto',
+                    existingUrl: editBtn.dataset.resultPhoto || '',
+                });
 
                 window.bootstrap.Modal.getOrCreateInstance(document.getElementById('editReportModal')).show();
                 return;
@@ -175,9 +247,28 @@
             const photoBtn = e.target.closest('.photo-report-btn');
             if (photoBtn) {
                 document.getElementById('photoReportId').value = photoBtn.dataset.id || '';
-                const photoInput = document.getElementById('photoFile');
-                if (photoInput) photoInput.value = '';
-                document.getElementById('photoFilePreviewWrap')?.classList.add('d-none');
+                const descEl = document.getElementById('photoReportDesc');
+                if (descEl) descEl.textContent = photoBtn.dataset.desc || `REP-${String(photoBtn.dataset.id || 0).padStart(5, '0')}`;
+
+                setModalImageState({
+                    inputId: 'photoFile',
+                    previewId: 'photoFilePreview',
+                    wrapId: 'photoFilePreviewWrap',
+                    removeWrapId: 'photoRemoveReqWrap',
+                    removeCheckId: 'photoRemoveReq',
+                    emptyNoteId: 'photoFileEmptyNote',
+                    existingUrl: photoBtn.dataset.photo || '',
+                });
+                setModalImageState({
+                    inputId: 'photoResultFile',
+                    previewId: 'photoResultFilePreview',
+                    wrapId: 'photoResultFilePreviewWrap',
+                    removeWrapId: 'photoRemoveResWrap',
+                    removeCheckId: 'photoRemoveRes',
+                    emptyNoteId: 'photoResultFileEmptyNote',
+                    existingUrl: photoBtn.dataset.resultPhoto || '',
+                });
+
                 window.bootstrap.Modal.getOrCreateInstance(document.getElementById('photoReportModal')).show();
                 return;
             }
@@ -278,6 +369,14 @@
 
         document.getElementById('photoReportForm')?.addEventListener('submit', function (e) {
             e.preventDefault();
+            const hasReqFile = document.getElementById('photoFile')?.files?.length > 0;
+            const hasResFile = document.getElementById('photoResultFile')?.files?.length > 0;
+            const removeReq = document.getElementById('photoRemoveReq')?.checked;
+            const removeRes = document.getElementById('photoRemoveRes')?.checked;
+            if (!hasReqFile && !hasResFile && !removeReq && !removeRes) {
+                AstoUI.toast('warning', 'Pilih minimal satu foto untuk diunggah atau dihapus.');
+                return;
+            }
             submitAjaxForm(this, 'edit_foto', 'photoReportModal');
         });
     };

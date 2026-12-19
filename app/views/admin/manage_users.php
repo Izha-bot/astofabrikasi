@@ -80,7 +80,6 @@ $currentKnrp = $_SESSION['knrp'] ?? '';
                     $uRole = $user['role'] ?? 'user';
                     $uStatus = $user['status'] ?? 'aktif';
                     $isSelf = ($user['knrp'] === $currentKnrp);
-                    $avatarUrl = 'https://ui-avatars.com/api/?name=' . urlencode($user['nama']) . '&background=059669&color=fff&size=200';
                 ?>
                     <tr data-knrp="<?= Security::e($user['knrp']) ?>"
                         data-status-category="<?= Security::e($uRole) ?>"
@@ -91,13 +90,9 @@ $currentKnrp = $_SESSION['knrp'] ?? '';
                         </td>
                         <td>
                             <div class="d-flex align-items-center gap-3">
-                                <img src="<?= Security::e($avatarUrl) ?>"
-                                     class="rounded-circle shadow-sm js-lightbox" alt="<?= Security::e($user['nama']) ?>"
-                                     width="40" height="40"
-                                     data-src="<?= Security::e($avatarUrl) ?>"
-                                     data-title="<?= Security::e($user['nama']) ?>"
-                                     data-subtitle="KNRP: <?= Security::e($user['knrp']) ?>"
-                                     style="border: 2px solid var(--ind-border); object-fit: cover;">
+                                <div class="avatar flex-shrink-0">
+                                    <i class="fas fa-user"></i>
+                                </div>
                                 <div class="d-flex flex-column">
                                     <span class="fw-bold"><?= Security::e($user['nama']) ?></span>
                                     <span class="text-muted small">

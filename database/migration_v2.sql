@@ -16,6 +16,7 @@ ALTER TABLE `fabrication_request`
     MODIFY COLUMN `status` VARCHAR(50) NOT NULL DEFAULT 'Draft';
 
 ALTER TABLE `fabrication_request`
+    ADD COLUMN IF NOT EXISTS `result_photo` VARCHAR(255) NULL AFTER `photo`,
     ADD COLUMN IF NOT EXISTS `verified_by` VARCHAR(50) NULL AFTER `approve_by`,
     ADD COLUMN IF NOT EXISTS `verified_at` TIMESTAMP NULL AFTER `verified_by`,
     ADD COLUMN IF NOT EXISTS `assigned_at` TIMESTAMP NULL AFTER `verified_at`,

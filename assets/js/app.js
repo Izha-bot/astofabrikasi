@@ -147,7 +147,13 @@
             input.addEventListener('change', function () {
                 const file = this.files && this.files[0];
                 if (!file) {
-                    if (container && !preview?.dataset.hasExisting) container.classList.add('d-none');
+                    if (preview && preview.dataset.hasExisting && preview.dataset.existingSrc) {
+                        preview.src = preview.dataset.existingSrc;
+                        preview.dataset.src = preview.dataset.existingSrc;
+                        if (container) container.classList.remove('d-none');
+                    } else if (container) {
+                        container.classList.add('d-none');
+                    }
                     return;
                 }
 
