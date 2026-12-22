@@ -26,7 +26,7 @@ class DashboardController extends Controller
             } elseif ($action === 'update') {
                 $id = (int) ($_POST['id'] ?? 0);
                 $check = $requestModel->checkStatus($id, $_SESSION['knrp']);
-                $month = trim($_POST['month'] ?? '');
+                $month = Security::normalizeMonthLabel($_POST['month'] ?? ($check['month'] ?? ''));
                 $description = trim($_POST['description'] ?? '');
                 $keperluan = trim($_POST['keperluan'] ?? '');
                 $lokasi = trim($_POST['lokasi'] ?? '');
@@ -37,8 +37,8 @@ class DashboardController extends Controller
                     $this->redirect('dashboard');
                 }
 
-                if ($month === '' || $description === '' || $keperluan === '' || $lokasi === '') {
-                    $this->setFlash('Semua kolom wajib diisi.', 'danger');
+                if ($description === '' || $keperluan === '' || $lokasi === '') {
+                    $this->setFlash('Deskripsi, keperluan, dan lokasi wajib diisi.', 'danger');
                     $this->redirect('dashboard');
                 }
 
@@ -69,8 +69,9 @@ class DashboardController extends Controller
                     if (($photoPath !== null || $removePhoto) && !empty($check['photo']) && $check['photo'] !== $photoPath) {
                         Security::deleteFile($check['photo']);
                     }
-                    AuditLog::update('fabrication_request', $id, $check, ['month' => $month, 'description' => $description, 'qty' => $qty]);
-                    $this->setFlash('Permohonan berhasil diperbarui.', 'success');
+                    $tsStr = Security::formatDateTime(Security::nowDateTime(), '-', true);
+                    AuditLog::update('fabrication_request', $id, $check, ['month' => $month, 'description' => $description, 'qty' => $qty, 'updated_at' => Security::nowDateTime()]);
+                    $this->setFlash("Permohonan berhasil diperbarui ($tsStr).", 'success');
                 } else {
                     if ($photoPath !== null) {
                         Security::deleteFile($photoPath);
@@ -89,8 +90,13 @@ class DashboardController extends Controller
                         if (!empty($check['result_photo'])) {
                             Security::deleteFile($check['result_photo']);
                         }
-                        AuditLog::delete('fabrication_request', $id, $check);
-                        $this->setFlash('Permohonan berhasil dibatalkan dan dihapus.', 'success');
+                        AuditLog::delete('fabrication_request', $id, [
+                            'description' => $check['description'] ?? '',
+                            'status'      => $check['status'] ?? '',
+                            'created_at'  => $check['created_at'] ?? null,
+                            'lokasi'      => $check['lokasi'] ?? '',
+                        ]);
+                        $this->setFlash('Permohonan berhasil dibatalkan dan dihapus (' . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
                     } else {
                         $this->setFlash('Gagal menghapus permohonan.', 'danger');
                     }
@@ -122,8 +128,9 @@ class DashboardController extends Controller
                     ]);
 
                     if ($saved) {
+                        Notif::notifyStatusTransition($request, 'Ditutup', $_SESSION['knrp']);
                         AuditLog::statusChange('fabrication_request', $id, 'Selesai', 'Ditutup');
-                        $this->setFlash('Penilaian berhasil disimpan dan laporan telah ditutup.', 'success');
+                        $this->setFlash('Penilaian berhasil disimpan dan laporan telah ditutup (' . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
                     } else {
                         $this->setFlash('Penilaian untuk laporan ini sudah pernah disimpan.', 'warning');
                     }
@@ -167,14 +174,14 @@ class DashboardController extends Controller
 
     private function processCreateRequest($requestModel): array
     {
-        $month = trim($_POST['month'] ?? '');
+        $month = Security::normalizeMonthLabel($_POST['month'] ?? '');
         $description = trim($_POST['description'] ?? '');
         $keperluan = trim($_POST['keperluan'] ?? '');
         $lokasi = trim($_POST['lokasi'] ?? '');
         $qty = max(1, (int) ($_POST['qty'] ?? 1));
 
-        if ($month === '' || $description === '' || $keperluan === '' || $lokasi === '') {
-            return ['message' => 'Semua data permohonan wajib diisi.', 'type' => 'danger'];
+        if ($description === '' || $keperluan === '' || $lokasi === '') {
+            return ['message' => 'Deskripsi, keperluan, dan lokasi wajib diisi.', 'type' => 'danger'];
         }
 
         $photoPath = null;
@@ -199,14 +206,20 @@ class DashboardController extends Controller
 
         if ($inserted) {
             $newId = $requestModel->getLastInsertId();
-            AuditLog::create('fabrication_request', $newId, ['month' => $month, 'description' => $description]);
+            $created = $requestModel->getById($newId);
+            $tsStr = Security::formatDateTime($created['created_at'] ?? Security::nowDateTime(), '-', true);
+            AuditLog::create('fabrication_request', $newId, [
+                'month'       => $month,
+                'description' => $description,
+                'created_at'  => $created['created_at'] ?? Security::nowDateTime(),
+            ]);
             Notif::notifyActiveAdmins(
                 'Permohonan Fabrikasi Baru',
-                ($_SESSION['nama'] ?? $_SESSION['knrp']) . ' mengajukan permohonan baru: ' . mb_strimwidth($description, 0, 60, '...'),
+                ($_SESSION['nama'] ?? $_SESSION['knrp']) . " mengajukan permohonan baru ($tsStr): " . mb_strimwidth($description, 0, 60, '...'),
                 'info',
                 '/admin'
             );
-            return ['message' => 'Permohonan berhasil diajukan dan menunggu verifikasi admin.', 'type' => 'success'];
+            return ['message' => "Permohonan berhasil diajukan pada $tsStr dan menunggu verifikasi admin.", 'type' => 'success'];
         }
 
         if ($photoPath !== null) {

@@ -26,7 +26,7 @@ class AuditLog
         $newJson = is_array($newValue) ? json_encode($newValue, JSON_UNESCAPED_UNICODE) : $newValue;
 
         $db->query("INSERT INTO audit_logs (user_id, user_knrp, action, entity, entity_type, entity_id, old_value, new_value, description, ip_address, created_at)
-                     VALUES (:user_id, :user_knrp, :action, :entity, :entity_type, :entity_id, :old_value, :new_value, :description, :ip_address, CURRENT_TIMESTAMP)");
+                     VALUES (:user_id, :user_knrp, :action, :entity, :entity_type, :entity_id, :old_value, :new_value, :description, :ip_address, :created_at)");
         $db->bind('user_id', $userId, $userId !== null ? Database::PARAM_INT : null);
         $db->bind('user_knrp', $knrp);
         $db->bind('action', $action);
@@ -37,6 +37,7 @@ class AuditLog
         $db->bind('new_value', $newJson);
         $db->bind('description', $description);
         $db->bind('ip_address', $ipAddress);
+        $db->bind('created_at', Security::nowDateTime());
 
         try {
             return $db->execute();
@@ -84,13 +85,47 @@ class AuditLog
 
     public static function delete($entity, $entityId, $data = [])
     {
+        $ts = Security::formatDateTime(Security::nowDateTime(), '-', true);
         return self::log(
             'DELETE',
             $entity,
             $entityId,
             $data,
-            null,
-            "Data $entity dihapus (ID: $entityId)"
+            ['deleted_at' => Security::nowDateTime()],
+            "Data $entity dihapus (ID: $entityId) pada $ts"
         );
+    }
+
+    public static function getByEntityId(string $entity, int $entityId, int $limit = 30): array
+    {
+        $db = self::getDb();
+        $db->query("SELECT al.id, al.user_knrp, al.action, al.entity, al.entity_id, al.old_value, al.new_value,
+                           al.description, al.created_at, u.nama AS actor_nama, u.role AS actor_role
+                    FROM audit_logs al
+                    LEFT JOIN users u ON al.user_knrp = u.knrp
+                    WHERE (al.entity = :entity OR al.entity_type = :entity_type) AND al.entity_id = :entity_id
+                    ORDER BY al.created_at DESC, al.id DESC
+                    LIMIT :limit");
+        $db->bind('entity', $entity);
+        $db->bind('entity_type', $entity);
+        $db->bind('entity_id', $entityId, Database::PARAM_INT);
+        $db->bind('limit', max(1, min(100, $limit)), Database::PARAM_INT);
+        return $db->resultSet();
+    }
+
+    public static function getRecentByEntity(string $entity = 'fabrication_request', int $limit = 50): array
+    {
+        $db = self::getDb();
+        $db->query("SELECT al.id, al.user_knrp, al.action, al.entity, al.entity_id, al.old_value, al.new_value,
+                           al.description, al.created_at, u.nama AS actor_nama, u.role AS actor_role
+                    FROM audit_logs al
+                    LEFT JOIN users u ON al.user_knrp = u.knrp
+                    WHERE (al.entity = :entity OR al.entity_type = :entity_type)
+                    ORDER BY al.created_at DESC, al.id DESC
+                    LIMIT :limit");
+        $db->bind('entity', $entity);
+        $db->bind('entity_type', $entity);
+        $db->bind('limit', max(1, min(150, $limit)), Database::PARAM_INT);
+        return $db->resultSet();
     }
 }

@@ -23,13 +23,30 @@
             this.selectedBadge = config.selectedBadge ? document.querySelector(config.selectedBadge) : null;
             this.bulkCancelBtn = config.bulkCancelBtn ? document.querySelector(config.bulkCancelBtn) : null;
 
-            this.allRows = Array.from(this.tbody.querySelectorAll('tr:not(.no-data-row):not(.no-data)'));
+            this.allRows = Array.from(this.tbody.querySelectorAll('tr:not(.no-data-row):not(.no-data):not(.no-match-row)'));
             this.currentFilter = 'all';
             this.currentSearch = '';
             this.currentPage = 1;
             this.selectedIds = new Set();
 
             this.bindEvents();
+            this.render();
+        }
+
+        refreshRows() {
+            this.allRows = Array.from(this.tbody.querySelectorAll('tr:not(.no-data-row):not(.no-data):not(.no-match-row)'));
+            // Drop selected IDs that no longer exist in DOM
+            const validIds = new Set();
+            this.allRows.forEach((tr) => {
+                const cb = tr.querySelector(this.rowCheckboxSelector);
+                if (cb && this.selectedIds.has(cb.value)) {
+                    cb.checked = true;
+                    tr.classList.add('row-selected');
+                    validIds.add(cb.value);
+                }
+            });
+            this.selectedIds = validIds;
+            this.updateBulkBar();
             this.render();
         }
 
@@ -148,16 +165,19 @@
             if (this.allRows.length === 0 && existingEmpty) {
                 existingEmpty.style.display = '';
                 if (noMatchRow) noMatchRow.style.display = 'none';
-            } else if (totalRows === 0) {
-                if (!noMatchRow) {
-                    noMatchRow = document.createElement('tr');
-                    noMatchRow.className = 'no-match-row';
-                    noMatchRow.innerHTML = `<td colspan="${this.colspan}" class="text-center py-4 text-muted"><i class="fas fa-search me-2"></i> Tidak ditemukan data yang sesuai pencarian/filter.</td>`;
-                    this.tbody.appendChild(noMatchRow);
+            } else {
+                if (existingEmpty) existingEmpty.style.display = 'none';
+                if (totalRows === 0) {
+                    if (!noMatchRow) {
+                        noMatchRow = document.createElement('tr');
+                        noMatchRow.className = 'no-match-row';
+                        noMatchRow.innerHTML = `<td colspan="${this.colspan}" class="text-center py-4 text-muted"><i class="fas fa-search me-2"></i> Tidak ditemukan data yang sesuai pencarian/filter.</td>`;
+                        this.tbody.appendChild(noMatchRow);
+                    }
+                    noMatchRow.style.display = '';
+                } else if (noMatchRow) {
+                    noMatchRow.style.display = 'none';
                 }
-                noMatchRow.style.display = '';
-            } else if (noMatchRow) {
-                noMatchRow.style.display = 'none';
             }
 
             if (this.paginationInfo) {

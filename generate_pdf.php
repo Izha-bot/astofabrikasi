@@ -30,6 +30,7 @@ if ($id <= 0) {
 }
 
 Security::ensureRequestImageColumns($conn);
+Security::ensureRequestTimestampColumns($conn);
 
 $sql = "SELECT
             fr.id,
@@ -40,6 +41,13 @@ $sql = "SELECT
             fr.lokasi,
             fr.remark,
             fr.created_at,
+            fr.updated_at,
+            fr.status_updated_at,
+            fr.verified_at,
+            fr.assigned_at,
+            fr.started_at,
+            fr.completed_at,
+            fr.close_date,
             fr.status,
             fr.approve_by,
             fr.photo,
@@ -93,9 +101,16 @@ $lokasi_text = htmlspecialchars((string) ($request['lokasi'] ?? '-'));
 $welder_name_text = htmlspecialchars((string) ($request['welder_nama'] ?? 'Belum Ditentukan'));
 $remark_text = nl2br(htmlspecialchars((string) ($request['remark'] ?: '-')));
 $status_text = htmlspecialchars((string) $request['status']);
-$created_at_text = date('d-m-Y H:i', strtotime($request['created_at']));
+$created_at_text = Security::formatDateTime($request['created_at'] ?? null, '-', true);
+$updated_at_text = Security::formatDateTime($request['updated_at'] ?? ($request['created_at'] ?? null), '-', true);
+$status_updated_at_text = Security::formatDateTime($request['status_updated_at'] ?? ($request['updated_at'] ?? ($request['created_at'] ?? null)), '-', true);
+$verified_at_text = Security::formatDateTime($request['verified_at'] ?? null, '-', true);
+$assigned_at_text = Security::formatDateTime($request['assigned_at'] ?? null, '-', true);
+$started_at_text = Security::formatDateTime($request['started_at'] ?? null, '-', true);
+$completed_at_text = Security::formatDateTime($request['completed_at'] ?? null, '-', true);
+$close_date_text = Security::formatDateTime($request['close_date'] ?? null, '-', true);
 $approved_by_info = htmlspecialchars((string) ($request['admin_approve_by_nama'] ?? 'Belum Disetujui'));
-$now = date('d-m-Y H:i:s');
+$now = date('d/m/Y H:i:s');
 
 $logoHtml = $logoBase64 !== '' ? '<img src="' . $logoBase64 . '" alt="Logo KPP Mining" style="height:46px; margin-bottom:6px;">' : '';
 $photoBlocks = [];
@@ -150,7 +165,14 @@ $html = <<<HTML
             <tr><th>Ditugaskan ke Welder</th><td>{$welder_name_text}</td></tr>
             <tr><th>Remark</th><td>{$remark_text}</td></tr>
             <tr><th>Status</th><td>{$status_text}</td></tr>
-            <tr><th>Tanggal Dibuat</th><td>{$created_at_text}</td></tr>
+            <tr><th>Waktu Dibuat</th><td>{$created_at_text}</td></tr>
+            <tr><th>Terakhir Diperbarui</th><td>{$updated_at_text}</td></tr>
+            <tr><th>Update Status Terakhir</th><td>{$status_updated_at_text}</td></tr>
+            <tr><th>Waktu Diverifikasi</th><td>{$verified_at_text}</td></tr>
+            <tr><th>Waktu Ditugaskan</th><td>{$assigned_at_text}</td></tr>
+            <tr><th>Waktu Mulai Pengerjaan</th><td>{$started_at_text}</td></tr>
+            <tr><th>Waktu Selesai</th><td>{$completed_at_text}</td></tr>
+            <tr><th>Waktu Ditutup</th><td>{$close_date_text}</td></tr>
         </table>
 
         {$photoHtml}

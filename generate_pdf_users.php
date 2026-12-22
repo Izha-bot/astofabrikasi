@@ -32,6 +32,7 @@ if ($requestId <= 0) {
 }
 
 Security::ensureRequestImageColumns($conn);
+Security::ensureRequestTimestampColumns($conn);
 
 $sql = "SELECT
             fr.id,
@@ -43,6 +44,13 @@ $sql = "SELECT
             fr.remark,
             fr.welder_id,
             fr.created_at,
+            fr.updated_at,
+            fr.status_updated_at,
+            fr.verified_at,
+            fr.assigned_at,
+            fr.started_at,
+            fr.completed_at,
+            fr.close_date,
             fr.status,
             fr.request_by_knrp,
             fr.photo,
@@ -102,9 +110,16 @@ $qty_text = htmlspecialchars((string) $request['qty']);
 $keperluan_text = htmlspecialchars((string) $request['keperluan']);
 $lokasi_text = htmlspecialchars((string) ($request['lokasi'] ?? '-'));
 $welder_name_text = htmlspecialchars((string) ($request['welder_nama'] ?? 'Belum Ditentukan'));
-$created_at_text = date('d-m-Y H:i', strtotime($request['created_at']));
+$created_at_text = Security::formatDateTime($request['created_at'] ?? null, '-', true);
+$updated_at_text = Security::formatDateTime($request['updated_at'] ?? ($request['created_at'] ?? null), '-', true);
+$status_updated_at_text = Security::formatDateTime($request['status_updated_at'] ?? ($request['updated_at'] ?? ($request['created_at'] ?? null)), '-', true);
+$verified_at_text = Security::formatDateTime($request['verified_at'] ?? null, '-', true);
+$assigned_at_text = Security::formatDateTime($request['assigned_at'] ?? null, '-', true);
+$started_at_text = Security::formatDateTime($request['started_at'] ?? null, '-', true);
+$completed_at_text = Security::formatDateTime($request['completed_at'] ?? null, '-', true);
+$close_date_text = Security::formatDateTime($request['close_date'] ?? null, '-', true);
 $status_text = htmlspecialchars((string) $request['status']);
-$now = date('d-m-Y H:i:s');
+$now = date('d/m/Y H:i:s');
 
 $photoBlocks = [];
 if ($photoBase64 !== '') {
@@ -156,8 +171,15 @@ $html = <<<HTML
             <tr><th>Lokasi</th><td>{$lokasi_text}</td></tr>
             <tr><th>Welder</th><td>{$welder_name_text}</td></tr>
             <tr><th>Remark</th><td>{$remark_text}</td></tr>
-            <tr><th>Tanggal Input</th><td>{$created_at_text}</td></tr>
             <tr><th>Status</th><td>{$status_text}</td></tr>
+            <tr><th>Waktu Dibuat</th><td>{$created_at_text}</td></tr>
+            <tr><th>Terakhir Diperbarui</th><td>{$updated_at_text}</td></tr>
+            <tr><th>Update Status Terakhir</th><td>{$status_updated_at_text}</td></tr>
+            <tr><th>Waktu Diverifikasi</th><td>{$verified_at_text}</td></tr>
+            <tr><th>Waktu Ditugaskan</th><td>{$assigned_at_text}</td></tr>
+            <tr><th>Waktu Mulai Pengerjaan</th><td>{$started_at_text}</td></tr>
+            <tr><th>Waktu Selesai</th><td>{$completed_at_text}</td></tr>
+            <tr><th>Waktu Ditutup</th><td>{$close_date_text}</td></tr>
         </table>
 
         {$photoSection}

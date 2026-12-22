@@ -43,28 +43,28 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
     <div class="stat-card">
         <div class="stat-icon green"><i class="fas fa-clipboard-list"></i></div>
         <div class="stat-info">
-            <span class="stat-value"><?= $totalPermohonan ?></span>
+            <span class="stat-value" id="statTotal"><?= $totalPermohonan ?></span>
             <span class="stat-label">Total Permohonan</span>
         </div>
     </div>
     <div class="stat-card">
         <div class="stat-icon amber"><i class="fas fa-hourglass-half"></i></div>
         <div class="stat-info">
-            <span class="stat-value"><?= $totalPending ?></span>
+            <span class="stat-value" id="statMenunggu"><?= $totalPending ?></span>
             <span class="stat-label">Menunggu Proses</span>
         </div>
     </div>
     <div class="stat-card">
         <div class="stat-icon purple"><i class="fas fa-cogs"></i></div>
         <div class="stat-info">
-            <span class="stat-value"><?= $totalProgress ?></span>
+            <span class="stat-value" id="statProses"><?= $totalProgress ?></span>
             <span class="stat-label">Sedang Dikerjakan</span>
         </div>
     </div>
     <div class="stat-card">
         <div class="stat-icon blue"><i class="fas fa-check-double"></i></div>
         <div class="stat-info">
-            <span class="stat-value"><?= $totalSelesai ?></span>
+            <span class="stat-value" id="statSelesai"><?= $totalSelesai ?></span>
             <span class="stat-label">Telah Selesai</span>
         </div>
     </div>
@@ -122,11 +122,17 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                 <span class="badge bg-light text-success border px-2 py-1" style="font-size: 0.74rem;">
                     Total: <span id="totalDataCount"><?= count($requests) ?></span> Laporan
                 </span>
-                <span class="text-muted small">&bull; Klik foto untuk memperbesar</span>
+                <span class="live-sync-pill" id="adminLiveSyncPill" title="Data otomatis diperbarui tanpa refresh">
+                    <span class="live-sync-dot"></span>
+                    <span class="live-sync-text">Live • <?= Security::formatDateTime(Security::nowDateTime(), '-', true) ?></span>
+                </span>
+                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-open-crud-history" style="font-size: 0.72rem; border-radius: 999px;">
+                    <i class="fas fa-history"></i> Riwayat CRUD
+                </button>
             </div>
         </div>
 
-        <div class="d-flex align-items-center gap-2 flex-wrap w-100 w-md-auto justify-content-md-end">
+        <div class="table-toolbar w-100 w-md-auto justify-content-md-end">
             <div class="filter-tabs" id="statusFilterTabs">
                 <button type="button" class="filter-tab-btn active" data-filter="all">Semua</button>
                 <button type="button" class="filter-tab-btn" data-filter="menunggu">Menunggu</button>
@@ -134,14 +140,13 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                 <button type="button" class="filter-tab-btn" data-filter="selesai">Selesai</button>
             </div>
 
-            <div class="position-relative" style="min-width: 195px;">
-                <input type="text" class="form-control form-control-sm ps-4" id="searchDashboardReport"
-                    placeholder="Cari deskripsi, lokasi..." style="border-radius: 8px;">
-                <i class="fas fa-search position-absolute top-50 start-0 translate-middle-y ms-2 text-muted" style="font-size: 0.78rem;"></i>
+            <div class="table-search-wrap">
+                <i class="fas fa-search"></i>
+                <input type="text" class="form-control" id="searchDashboardReport" placeholder="Cari laporan, area...">
             </div>
 
             <div class="dropdown">
-                <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <button class="btn btn-sm btn-outline-secondary dropdown-toggle py-1 px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="height: 31px; font-size: 0.78rem;">
                     <i class="fas fa-download me-1"></i> Ekspor
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm">
@@ -161,19 +166,18 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
     </div>
 
     <div class="table-responsive">
-        <table class="table" id="dashboardReportTable" data-custom-pagination="true">
+        <table class="table table-compact" id="dashboardReportTable" data-custom-pagination="true">
             <thead>
                 <tr>
-                    <th style="width: 44px;" class="ps-4 text-center">
+                    <th class="col-check">
                         <input type="checkbox" class="select-all-check" id="selectAllDashboard" title="Pilih Semua di Halaman Ini">
                     </th>
-                    <th style="width: 55px;">No</th>
-                    <th>Foto &amp; Deskripsi</th>
-                    <th>Bulan / Input</th>
-                    <th>Lokasi Area</th>
-                    <th>Welder</th>
-                    <th>Status</th>
-                    <th class="text-center pe-4" style="min-width: 210px;">Aksi</th>
+                    <th class="col-no">No</th>
+                    <th class="col-report">Laporan &amp; Area</th>
+                    <th class="col-time" title="D = Dibuat, U = Diperbarui (WIB)">Waktu (D / U)</th>
+                    <th class="col-welder">Welder</th>
+                    <th class="col-status">Status</th>
+                    <th class="col-actions">Aksi</th>
                 </tr>
             </thead>
             <tbody id="dashboardReportTbody">
@@ -188,60 +192,64 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                         }
                         $photoUrl = Security::imageUrlOrFallback($req['photo'] ?? '', '');
                         $resultPhotoUrl = Security::imageUrlOrFallback($req['result_photo'] ?? '', '');
+                        $createdFmt = Security::formatDateTime($req['created_at'] ?? null);
+                        $updatedFmt = Security::formatDateTime($req['updated_at'] ?? ($req['created_at'] ?? null));
+                        $statusUpdFmt = Security::formatDateTime($req['status_updated_at'] ?? ($req['updated_at'] ?? ($req['created_at'] ?? null)));
                     ?>
                         <tr data-id="<?= (int) ($req['id'] ?? 0) ?>"
                             data-status-category="<?= $statusCategory ?>"
-                            data-search-text="<?= Security::e(strtolower(($req['description'] ?? '') . ' ' . ($req['lokasi'] ?? '') . ' ' . ($req['month'] ?? '') . ' ' . ($req['welder_nama'] ?? '') . ' ' . ($req['user_nama'] ?? '') . ' ' . $st)) ?>">
-                            <td class="ps-4 text-center">
+                            data-search-text="<?= Security::e(strtolower(($req['description'] ?? '') . ' ' . ($req['lokasi'] ?? '') . ' ' . ($req['month'] ?? '') . ' ' . ($req['welder_nama'] ?? '') . ' ' . ($req['user_nama'] ?? '') . ' ' . $st . ' REP-' . str_pad((string) $req['id'], 5, '0', STR_PAD_LEFT))) ?>">
+                            <td class="col-check">
                                 <input type="checkbox" class="row-select-check" value="<?= (int) ($req['id'] ?? 0) ?>">
                             </td>
-                            <td class="text-muted fw-bold row-number"><?= $no++ ?></td>
-                            <td>
-                                <div class="d-flex align-items-center gap-3">
+                            <td class="col-no text-muted fw-semibold row-number"><?= $no++ ?></td>
+                            <td class="col-report">
+                                <div class="report-cell">
                                     <?= render_request_thumbs($photoUrl, $resultPhotoUrl, (string) ($req['description'] ?? ''), (string) ($req['lokasi'] ?? '')) ?>
-                                    <div class="d-flex flex-column" style="max-width: 240px;">
-                                        <span class="fw-bold text-truncate" title="<?= Security::e($req['description'] ?? '-') ?>">
+                                    <div class="report-cell-body">
+                                        <span class="report-title" title="<?= Security::e($req['description'] ?? '-') ?>">
                                             <?= Security::e($req['description'] ?? '-') ?>
                                         </span>
-                                        <div class="d-flex align-items-center gap-2 mt-1">
-                                            <span class="text-muted small">REP-<?= str_pad((string) $req['id'], 5, '0', STR_PAD_LEFT) ?></span>
-                                            <span class="badge bg-light text-dark border px-2 py-0" style="font-size: 0.68rem;">Qty: <?= (int) ($req['qty'] ?? 1) ?></span>
+                                        <div class="report-meta">
+                                            <span class="report-meta-code">REP-<?= str_pad((string) $req['id'], 5, '0', STR_PAD_LEFT) ?></span>
+                                            <span class="report-meta-qty">Qty: <?= (int) ($req['qty'] ?? 1) ?></span>
+                                            <span class="report-meta-loc" title="<?= Security::e($req['lokasi'] ?: '-') ?>">
+                                                <i class="fas fa-map-marker-alt text-danger"></i><?= Security::e($req['lokasi'] ?: '-') ?>
+                                            </span>
                                         </div>
                                     </div>
                                 </div>
                             </td>
-                            <td>
-                                <div class="d-flex flex-column">
-                                    <span class="fw-semibold small"><?= Security::e($req['month'] ?? '-') ?></span>
-                                    <span class="text-muted" style="font-size: 0.74rem;">
-                                        <?= !empty($req['created_at']) ? date('d/m/Y H:i', strtotime($req['created_at'])) : '-' ?>
+                            <td class="col-time">
+                                <div class="timestamp-stack" title="Dibuat: <?= Security::e($createdFmt) ?> WIB | Diperbarui: <?= Security::e($updatedFmt) ?> WIB | Periode: <?= Security::e($req['month'] ?? '-') ?>">
+                                    <span class="ts-row ts-primary"><span class="ts-badge is-create" title="Dibuat">D</span><?= $createdFmt ?></span>
+                                    <span class="ts-row ts-secondary"><span class="ts-badge is-update" title="Diperbarui">U</span><?= $updatedFmt ?></span>
+                                </div>
+                            </td>
+                            <td class="col-welder">
+                                <?php if (!empty($req['welder_nama'])): ?>
+                                    <span class="welder-pill" title="<?= Security::e($req['welder_nama']) ?>">
+                                        <i class="fas fa-hard-hat text-warning"></i><span class="text-truncate"><?= Security::e($req['welder_nama']) ?></span>
+                                    </span>
+                                <?php else: ?>
+                                    <span class="welder-pill is-empty">Belum Ada</span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="col-status">
+                                <div class="status-cell">
+                                    <span class="badge <?= Security::badgeClass($st) ?>"><?= Security::e($st) ?></span>
+                                    <span class="status-time" title="Update status: <?= Security::e($statusUpdFmt) ?> WIB">
+                                        <i class="far fa-clock me-1"></i><?= $statusUpdFmt ?>
                                     </span>
                                 </div>
                             </td>
-                            <td>
-                                <span class="text-muted small">
-                                    <i class="fas fa-map-marker-alt text-danger me-1"></i><?= Security::e($req['lokasi'] ?: '-') ?>
-                                </span>
-                            </td>
-                            <td>
-                                <?php if (!empty($req['welder_nama'])): ?>
-                                    <span class="badge bg-light border text-dark">
-                                        <i class="fas fa-hard-hat text-warning me-1"></i><?= Security::e($req['welder_nama']) ?>
-                                    </span>
-                                <?php else: ?>
-                                    <span class="badge bg-light border text-danger">Belum Ada</span>
-                                <?php endif; ?>
-                            </td>
-                            <td>
-                                <span class="badge <?= Security::badgeClass($st) ?>"><?= Security::e($st) ?></span>
-                            </td>
-                            <td class="text-center pe-4">
-                                <div class="d-inline-flex gap-1 flex-wrap justify-content-center">
-                                    <button type="button" class="btn btn-sm btn-outline-dark admin-detail-btn"
-                                        data-id="<?= (int) $req['id'] ?>" title="Lihat Detail">
+                            <td class="col-actions">
+                                <div class="action-group">
+                                    <button type="button" class="btn btn-outline-dark btn-icon-sq admin-detail-btn"
+                                        data-id="<?= (int) $req['id'] ?>" title="Lihat Detail &amp; Riwayat">
                                         <i class="fas fa-eye"></i>
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-outline-success update-status-btn"
+                                    <button type="button" class="btn btn-outline-success btn-icon-sq update-status-btn"
                                         data-id="<?= (int) $req['id'] ?>"
                                         data-desc="<?= Security::e($req['description'] ?? '') ?>"
                                         data-status="<?= Security::e($req['status'] ?? '') ?>"
@@ -249,14 +257,14 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                                         title="Ubah Status">
                                         <i class="fas fa-sync-alt"></i>
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-outline-primary assign-welder-btn"
+                                    <button type="button" class="btn btn-outline-primary btn-icon-sq assign-welder-btn"
                                         data-id="<?= (int) $req['id'] ?>"
                                         data-desc="<?= Security::e($req['description'] ?? '') ?>"
                                         data-welder-id="<?= (int) ($req['welder_id'] ?? 0) ?>"
                                         title="Tugaskan Welder">
                                         <i class="fas fa-hard-hat"></i>
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-outline-info edit-report-btn"
+                                    <button type="button" class="btn btn-outline-info btn-icon-sq edit-report-btn"
                                         data-id="<?= (int) $req['id'] ?>"
                                         data-desc="<?= Security::e($req['description'] ?? '') ?>"
                                         data-month="<?= Security::e($req['month'] ?? '') ?>"
@@ -268,10 +276,12 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                                         data-remark="<?= Security::e($req['remark'] ?? '') ?>"
                                         data-photo="<?= Security::e($photoUrl) ?>"
                                         data-result-photo="<?= Security::e($resultPhotoUrl) ?>"
-                                        title="Edit Detail">
+                                        data-created-at-full="<?= Security::e(Security::formatDateTime($req['created_at'] ?? null, '-', true)) ?>"
+                                        data-updated-at-full="<?= Security::e(Security::formatDateTime($req['updated_at'] ?? ($req['created_at'] ?? null), '-', true)) ?>"
+                                        title="Edit Laporan">
                                         <i class="fas fa-edit"></i>
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary photo-report-btn"
+                                    <button type="button" class="btn btn-outline-secondary btn-icon-sq photo-report-btn"
                                         data-id="<?= (int) $req['id'] ?>"
                                         data-desc="<?= Security::e($req['description'] ?? '') ?>"
                                         data-photo="<?= Security::e($photoUrl) ?>"
@@ -279,12 +289,12 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                                         title="Kelola Foto Request &amp; Hasil">
                                         <i class="fas fa-camera"></i>
                                     </button>
-                                    <a class="btn btn-sm btn-outline-danger"
+                                    <a class="btn btn-outline-danger btn-icon-sq"
                                         href="<?= BASEURL ?>/generate_pdf.php?id=<?= (int) $req['id'] ?>"
                                         target="_blank" rel="noopener" title="Unduh PDF">
                                         <i class="fas fa-file-pdf"></i>
                                     </a>
-                                    <button type="button" class="btn btn-sm btn-outline-danger delete-report-btn"
+                                    <button type="button" class="btn btn-outline-danger btn-icon-sq delete-report-btn"
                                         data-id="<?= (int) $req['id'] ?>"
                                         data-desc="<?= Security::e($req['description'] ?? '') ?>"
                                         title="Hapus Laporan">
@@ -296,8 +306,8 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                     <?php endforeach; ?>
                 <?php else: ?>
                     <tr class="no-data-row">
-                        <td colspan="8" class="text-center py-5 text-muted">
-                            <i class="fas fa-folder-open d-block mb-3" style="font-size: 2.5rem; opacity: 0.3;"></i>
+                        <td colspan="7" class="text-center py-5 text-muted">
+                            <i class="fas fa-folder-open d-block mb-3" style="font-size: 2.2rem; opacity: 0.3;"></i>
                             <div class="fw-semibold">Belum Ada Data Laporan Fabrikasi</div>
                             <small class="text-muted">Klik tombol "Tambah Laporan" untuk membuat data baru.</small>
                         </td>
@@ -318,13 +328,16 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
 <script src="<?= ASSETS ?>/js/admin-requests.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    let monthlyChart = null;
+    let statusChart = null;
+
     if (typeof Chart !== 'undefined') {
         Chart.defaults.color = '#0F172A';
         Chart.defaults.font.family = "'Inter', sans-serif";
 
         const ctxMonthly = document.getElementById('monthlyChart')?.getContext('2d');
         if (ctxMonthly) {
-            new Chart(ctxMonthly, {
+            monthlyChart = new Chart(ctxMonthly, {
                 type: 'bar',
                 data: {
                     labels: <?= json_encode(array_keys($monthCounts)) ?>,
@@ -350,7 +363,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const ctxStatus = document.getElementById('statusChart')?.getContext('2d');
         if (ctxStatus) {
-            new Chart(ctxStatus, {
+            statusChart = new Chart(ctxStatus, {
                 type: 'doughnut',
                 data: {
                     labels: <?= json_encode(array_keys($statusCounts)) ?>,
@@ -372,6 +385,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     initAdminRequestsPage({
         baseUrl: '<?= BASEURL ?>',
+        mode: 'dashboard',
+        liveIndicatorSelector: '#adminLiveSyncPill',
         tbodySelector: '#dashboardReportTbody',
         searchSelector: '#searchDashboardReport',
         filterTabsSelector: '#statusFilterTabs .filter-tab-btn',
@@ -384,7 +399,25 @@ document.addEventListener('DOMContentLoaded', function () {
         selectedBadgeSelector: '#selectedCountBadgeDashboard',
         bulkDeleteSelector: '#btnBulkDeleteDashboard',
         bulkCancelSelector: '#btnBulkCancelDashboard',
-        colspan: 8
+        colspan: 7,
+        onStatsUpdate: function (stats, chart) {
+            const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val ?? 0); };
+            setTxt('statTotal', stats.total);
+            setTxt('statMenunggu', stats.menunggu);
+            setTxt('statProses', stats.proses);
+            setTxt('statSelesai', stats.selesai);
+
+            if (chart && monthlyChart) {
+                monthlyChart.data.labels = chart.month_labels || [];
+                monthlyChart.data.datasets[0].data = chart.month_values || [];
+                monthlyChart.update('none');
+            }
+            if (chart && statusChart) {
+                statusChart.data.labels = chart.status_labels || ['Menunggu', 'Proses', 'Selesai'];
+                statusChart.data.datasets[0].data = chart.status_values || [stats.menunggu, stats.proses, stats.selesai];
+                statusChart.update('none');
+            }
+        }
     });
 });
 </script>

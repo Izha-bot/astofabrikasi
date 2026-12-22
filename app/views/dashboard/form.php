@@ -27,11 +27,16 @@
                     <?= Security::field() ?>
                     <input type="hidden" name="action" value="create">
 
+                    <div class="auto-time-banner mb-3">
+                        <span><i class="fas fa-magic me-1"></i> Tanggal &amp; waktu pengajuan tercatat otomatis hingga detik (tanpa input manual):</span>
+                        <strong data-live-clock="true"><?= Security::formatDateTime(Security::nowDateTime(), '-', true) ?></strong>
+                    </div>
+
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
-                            <label for="month" class="form-label">Bulan Pelaksanaan <span class="text-danger">*</span></label>
-                            <input type="month" class="form-control" id="month" name="month" value="<?= date('Y-m') ?>" required>
-                            <div class="invalid-feedback">Bulan pelaksanaan wajib dipilih.</div>
+                            <label for="month" class="form-label">Periode Bulan <span class="text-muted fw-normal">(Otomatis)</span></label>
+                            <input type="text" class="form-control bg-light" id="month" name="month" value="<?= Security::e(Security::currentMonthLabel()) ?>" readonly>
+                            <div class="form-text small">Ditentukan otomatis oleh sistem saat laporan dikirim.</div>
                         </div>
                         <div class="col-md-6">
                             <label for="qty" class="form-label">Kuantitas (Qty) <span class="text-danger">*</span></label>
@@ -104,6 +109,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         if (!ok) return;
         AstoUI.setButtonLoading(document.getElementById('btnSubmitCreate'), true, 'Mengirim...');
+        window.AstoLiveSync?.broadcastGlobal();
         form.submit();
     });
 });

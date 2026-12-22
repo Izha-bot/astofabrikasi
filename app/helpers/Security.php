@@ -199,6 +199,98 @@ class Security
         }
     }
 
+    public static function ensureRequestTimestampColumns(mysqli $conn): void
+    {
+        static $checked = false;
+        if ($checked) {
+            return;
+        }
+        $checked = true;
+
+        $addedAny = false;
+        $columns = [
+            'updated_at' => "ALTER TABLE `fabrication_request` ADD COLUMN `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER `created_at`",
+            'started_at' => "ALTER TABLE `fabrication_request` ADD COLUMN `started_at` DATETIME NULL AFTER `assigned_at`",
+            'status_updated_at' => "ALTER TABLE `fabrication_request` ADD COLUMN `status_updated_at` DATETIME NULL AFTER `close_date`",
+        ];
+
+        try {
+            foreach ($columns as $col => $alterSql) {
+                $res = @$conn->query("SHOW COLUMNS FROM `fabrication_request` LIKE '$col'");
+                if ($res instanceof mysqli_result) {
+                    $exists = $res->num_rows > 0;
+                    $res->free();
+                    if (!$exists) {
+                        if (@$conn->query($alterSql)) {
+                            $addedAny = true;
+                        }
+                    }
+                }
+            }
+
+            if ($addedAny) {
+                @$conn->query("UPDATE `fabrication_request` SET `updated_at` = COALESCE(`close_date`, `completed_at`, `started_at`, `assigned_at`, `verified_at`, `created_at`)");
+                @$conn->query("UPDATE `fabrication_request` SET `status_updated_at` = COALESCE(`close_date`, `completed_at`, `started_at`, `assigned_at`, `verified_at`, `created_at`) WHERE `status_updated_at` IS NULL");
+            }
+        } catch (\Throwable $e) {
+            error_log('ensureRequestTimestampColumns warning: ' . $e->getMessage());
+        }
+    }
+
+    public static function nowDateTime(): string
+    {
+        return date('Y-m-d H:i:s');
+    }
+
+    public static function formatDateTime($value, string $empty = '-', bool $withTz = false): string
+    {
+        if (empty($value) || $value === '0000-00-00 00:00:00') {
+            return $empty;
+        }
+        $ts = is_numeric($value) ? (int) $value : strtotime((string) $value);
+        if ($ts === false || $ts <= 0) {
+            return $empty;
+        }
+        return date('d/m/Y H:i:s', $ts) . ($withTz ? ' WIB' : '');
+    }
+
+    public static function currentMonthLabel(?int $timestamp = null): string
+    {
+        $ts = $timestamp ?? time();
+        $months = [
+            1  => 'Januari',
+            2  => 'Februari',
+            3  => 'Maret',
+            4  => 'April',
+            5  => 'Mei',
+            6  => 'Juni',
+            7  => 'Juli',
+            8  => 'Agustus',
+            9  => 'September',
+            10 => 'Oktober',
+            11 => 'November',
+            12 => 'Desember',
+        ];
+        $m = (int) date('n', $ts);
+        $y = date('Y', $ts);
+        return ($months[$m] ?? date('F', $ts)) . ' ' . $y;
+    }
+
+    public static function normalizeMonthLabel(?string $raw, ?int $timestamp = null): string
+    {
+        $val = trim((string) ($raw ?? ''));
+        if ($val === '') {
+            return self::currentMonthLabel($timestamp);
+        }
+        if (preg_match('/^(\d{4})-(\d{2})$/', $val, $m)) {
+            $ts = strtotime($m[1] . '-' . $m[2] . '-01');
+            if ($ts !== false) {
+                return self::currentMonthLabel($ts);
+            }
+        }
+        return $val;
+    }
+
     public static function imageUrlOrFallback($path, string $fallback = ''): string
     {
         if (self::hasLocalImage($path)) {

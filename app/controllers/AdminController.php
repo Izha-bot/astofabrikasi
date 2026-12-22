@@ -22,9 +22,15 @@ class AdminController extends Controller
             $action = $_POST['action'] ?? '';
             if ($action === 'delete_request') {
                 $id = (int) ($_POST['id'] ?? 0);
-                if ($id && $requestModel->adminDeleteRequest($id)) {
-                    AuditLog::delete('fabrication_request', $id);
-                    $this->setFlash('Laporan berhasil dihapus.', 'success');
+                $snapshot = $id ? $requestModel->getById($id) : null;
+                if ($id && $snapshot && $requestModel->adminDeleteRequest($id)) {
+                    AuditLog::delete('fabrication_request', $id, [
+                        'description' => $snapshot['description'] ?? '',
+                        'status'      => $snapshot['status'] ?? '',
+                        'created_at'  => $snapshot['created_at'] ?? null,
+                        'lokasi'      => $snapshot['lokasi'] ?? '',
+                    ]);
+                    $this->setFlash('Laporan berhasil dihapus (' . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
                 }
             } elseif ($action === 'bulk_delete_requests') {
                 $ids = $_POST['ids'] ?? [];
@@ -32,9 +38,11 @@ class AdminController extends Controller
                     $ids = array_filter(array_map('trim', explode(',', (string) $ids)));
                 }
                 if (!empty($ids)) {
-                    $deleted = $requestModel->adminBulkDeleteRequests($ids);
-                    AuditLog::log('DELETE', 'fabrication_request', 0, null, ['ids' => $ids], "$deleted laporan dihapus secara massal.");
-                    $this->setFlash("$deleted data laporan kerusakan berhasil dihapus.", 'success');
+                    $cleanIds = array_values(array_filter(array_map('intval', $ids), static fn($v) => $v > 0));
+                    $deleted = $requestModel->adminBulkDeleteRequests($cleanIds);
+                    $tsStr = Security::formatDateTime(Security::nowDateTime(), '-', true);
+                    AuditLog::log('DELETE', 'fabrication_request', 0, ['ids' => $cleanIds], ['deleted_at' => Security::nowDateTime()], "$deleted laporan dihapus secara massal pada $tsStr.");
+                    $this->setFlash("$deleted data laporan kerusakan berhasil dihapus ($tsStr).", 'success');
                 }
             }
             $this->redirect('admin');
@@ -216,10 +224,10 @@ class AdminController extends Controller
                     $current = $requestModel->getById($id);
                     $requestModel->updateStatus($id, $status, $_SESSION['knrp'], $remark !== '' ? $remark : null);
                     if ($current) {
-                        Notif::statusChanged($current['request_by_knrp'], $id, $status);
+                        Notif::notifyStatusTransition($current, $status, $_SESSION['knrp']);
                         AuditLog::statusChange('fabrication_request', $id, $current['status'], $status);
                     }
-                    $this->setFlash('Status permohonan berhasil diperbarui.', 'success');
+                    $this->setFlash('Status permohonan berhasil diperbarui (' . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
                 }
             } elseif ($action === 'assign_welder') {
                 $id = (int) ($_POST['id'] ?? 0);
@@ -228,16 +236,22 @@ class AdminController extends Controller
                     $current = $requestModel->getById($id);
                     $requestModel->assignWelder($id, $welderId);
                     if ($current) {
-                        Notif::statusChanged($current['request_by_knrp'], $id, 'Ditugaskan');
+                        Notif::notifyStatusTransition($current, 'Ditugaskan', $_SESSION['knrp'], $welderId);
                         AuditLog::statusChange('fabrication_request', $id, $current['status'], 'Ditugaskan');
                     }
-                    $this->setFlash('Welder berhasil ditugaskan.', 'success');
+                    $this->setFlash('Welder berhasil ditugaskan (' . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
                 }
             } elseif ($action === 'delete_request') {
                 $id = (int) ($_POST['id'] ?? 0);
-                if ($id && $requestModel->adminDeleteRequest($id)) {
-                    AuditLog::delete('fabrication_request', $id);
-                    $this->setFlash('Permohonan berhasil dihapus.', 'success');
+                $snapshot = $id ? $requestModel->getById($id) : null;
+                if ($id && $snapshot && $requestModel->adminDeleteRequest($id)) {
+                    AuditLog::delete('fabrication_request', $id, [
+                        'description' => $snapshot['description'] ?? '',
+                        'status'      => $snapshot['status'] ?? '',
+                        'created_at'  => $snapshot['created_at'] ?? null,
+                        'lokasi'      => $snapshot['lokasi'] ?? '',
+                    ]);
+                    $this->setFlash('Permohonan berhasil dihapus (' . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
                 }
             } elseif ($action === 'bulk_delete_requests') {
                 $ids = $_POST['ids'] ?? [];
@@ -245,9 +259,11 @@ class AdminController extends Controller
                     $ids = array_filter(array_map('trim', explode(',', (string) $ids)));
                 }
                 if (!empty($ids)) {
-                    $deleted = $requestModel->adminBulkDeleteRequests($ids);
-                    AuditLog::log('DELETE', 'fabrication_request', 0, null, ['ids' => $ids], "$deleted laporan dihapus secara massal.");
-                    $this->setFlash("$deleted data laporan kerusakan berhasil dihapus.", 'success');
+                    $cleanIds = array_values(array_filter(array_map('intval', $ids), static fn($v) => $v > 0));
+                    $deleted = $requestModel->adminBulkDeleteRequests($cleanIds);
+                    $tsStr = Security::formatDateTime(Security::nowDateTime(), '-', true);
+                    AuditLog::log('DELETE', 'fabrication_request', 0, ['ids' => $cleanIds], ['deleted_at' => Security::nowDateTime()], "$deleted laporan dihapus secara massal pada $tsStr.");
+                    $this->setFlash("$deleted data laporan kerusakan berhasil dihapus ($tsStr).", 'success');
                 }
             }
             $this->redirect('admin/report');

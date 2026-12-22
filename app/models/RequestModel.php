@@ -7,6 +7,7 @@ class RequestModel
     {
         $this->db = new Database();
         Security::ensureRequestImageColumns($this->db->getConnection());
+        Security::ensureRequestTimestampColumns($this->db->getConnection());
     }
 
     public function getLastInsertId(): int
@@ -77,21 +78,47 @@ class RequestModel
 
     public function addRequest($data)
     {
-        $cols = ['month', 'description', 'qty', 'keperluan', 'lokasi', 'request_by_knrp', 'photo', 'result_photo'];
-        $vals = [':month', ':description', ':qty', ':keperluan', ':lokasi', ':request_by_knrp', ':photo', ':result_photo'];
-
+        $now = Security::nowDateTime();
+        $month = Security::normalizeMonthLabel($data['month'] ?? '');
         $status = !empty($data['status']) ? Security::normalizeStatus($data['status']) : 'Diajukan';
+        $welderId = !empty($data['welder_id']) ? (int) $data['welder_id'] : 0;
+
+        $cols = ['month', 'description', 'qty', 'keperluan', 'lokasi', 'request_by_knrp', 'photo', 'result_photo', 'created_at', 'updated_at', 'status_updated_at'];
+        $vals = [':month', ':description', ':qty', ':keperluan', ':lokasi', ':request_by_knrp', ':photo', ':result_photo', ':created_at', ':updated_at', ':status_updated_at'];
+
         if ($status) {
             $cols[] = 'status';
             $vals[] = ':status';
         }
 
-        $welderId = !empty($data['welder_id']) ? (int) $data['welder_id'] : 0;
         if ($welderId > 0) {
             $cols[] = 'welder_id';
             $vals[] = ':welder_id';
             $cols[] = 'assigned_at';
-            $vals[] = 'CURRENT_TIMESTAMP';
+            $vals[] = ':assigned_at';
+        }
+
+        if ($status === 'Diverifikasi') {
+            $cols[] = 'verified_at';
+            $vals[] = ':verified_at';
+            if (!empty($data['actor_knrp'])) {
+                $cols[] = 'verified_by';
+                $vals[] = ':verified_by';
+                $cols[] = 'approve_by';
+                $vals[] = ':approve_by';
+            }
+        } elseif ($status === 'Ditugaskan' && $welderId <= 0) {
+            $cols[] = 'assigned_at';
+            $vals[] = ':assigned_at';
+        } elseif ($status === 'Dalam Proses') {
+            $cols[] = 'started_at';
+            $vals[] = ':started_at';
+        } elseif ($status === 'Selesai') {
+            $cols[] = 'completed_at';
+            $vals[] = ':completed_at';
+        } elseif ($status === 'Ditutup') {
+            $cols[] = 'close_date';
+            $vals[] = ':close_date';
         }
 
         if (isset($data['remark']) && $data['remark'] !== '') {
@@ -101,7 +128,7 @@ class RequestModel
 
         $query = 'INSERT INTO fabrication_request (' . implode(', ', $cols) . ') VALUES (' . implode(', ', $vals) . ')';
         $this->db->query($query);
-        $this->db->bind('month', $data['month']);
+        $this->db->bind('month', $month);
         $this->db->bind('description', $data['description']);
         $this->db->bind('qty', max(1, (int) ($data['qty'] ?? 1)), Database::PARAM_INT);
         $this->db->bind('keperluan', $data['keperluan']);
@@ -109,12 +136,31 @@ class RequestModel
         $this->db->bind('request_by_knrp', $data['request_by_knrp']);
         $this->db->bind('photo', $data['photo'] ?? null);
         $this->db->bind('result_photo', $data['result_photo'] ?? null);
+        $this->db->bind('created_at', $now);
+        $this->db->bind('updated_at', $now);
+        $this->db->bind('status_updated_at', $now);
 
         if ($status) {
             $this->db->bind('status', $status);
         }
         if ($welderId > 0) {
             $this->db->bind('welder_id', $welderId, Database::PARAM_INT);
+            $this->db->bind('assigned_at', $now);
+        }
+        if ($status === 'Diverifikasi') {
+            $this->db->bind('verified_at', $now);
+            if (!empty($data['actor_knrp'])) {
+                $this->db->bind('verified_by', $data['actor_knrp']);
+                $this->db->bind('approve_by', $data['actor_knrp']);
+            }
+        } elseif ($status === 'Ditugaskan' && $welderId <= 0) {
+            $this->db->bind('assigned_at', $now);
+        } elseif ($status === 'Dalam Proses') {
+            $this->db->bind('started_at', $now);
+        } elseif ($status === 'Selesai') {
+            $this->db->bind('completed_at', $now);
+        } elseif ($status === 'Ditutup') {
+            $this->db->bind('close_date', $now);
         }
         if (isset($data['remark']) && $data['remark'] !== '') {
             $this->db->bind('remark', $data['remark']);
@@ -125,15 +171,18 @@ class RequestModel
 
     public function updateRequest($data)
     {
+        $now = Security::nowDateTime();
         $hasNewPhoto = !empty($data['photo']);
         $removePhoto = !$hasNewPhoto && !empty($data['remove_photo']);
+        $month = Security::normalizeMonthLabel($data['month'] ?? '');
 
         $query = "UPDATE fabrication_request
                   SET month = :month,
                       description = :description,
                       qty = :qty,
                       keperluan = :keperluan,
-                      lokasi = :lokasi";
+                      lokasi = :lokasi,
+                      updated_at = :updated_at";
 
         if ($hasNewPhoto) {
             $query .= ", photo = :photo";
@@ -144,11 +193,12 @@ class RequestModel
         $query .= " WHERE id = :id AND request_by_knrp = :knrp";
 
         $this->db->query($query);
-        $this->db->bind('month', $data['month']);
+        $this->db->bind('month', $month);
         $this->db->bind('description', $data['description']);
         $this->db->bind('qty', max(1, (int) ($data['qty'] ?? 1)), Database::PARAM_INT);
         $this->db->bind('keperluan', $data['keperluan']);
         $this->db->bind('lokasi', $data['lokasi']);
+        $this->db->bind('updated_at', $now);
         if ($hasNewPhoto) {
             $this->db->bind('photo', $data['photo']);
         }
@@ -159,7 +209,7 @@ class RequestModel
 
     public function checkStatus($id, $knrp)
     {
-        $this->db->query("SELECT id, status, photo, result_photo FROM fabrication_request WHERE id = :id AND request_by_knrp = :knrp");
+        $this->db->query("SELECT id, status, month, description, qty, keperluan, lokasi, welder_id, photo, result_photo, created_at, updated_at FROM fabrication_request WHERE id = :id AND request_by_knrp = :knrp");
         $this->db->bind('id', (int) $id, Database::PARAM_INT);
         $this->db->bind('knrp', $knrp);
         return $this->db->single();
@@ -222,18 +272,21 @@ class RequestModel
             return false;
         }
 
-        $query = "UPDATE fabrication_request SET status = :status";
+        $now = Security::nowDateTime();
+        $query = "UPDATE fabrication_request SET status = :status, updated_at = :updated_at, status_updated_at = :status_updated_at";
 
         if ($status === 'Diverifikasi') {
-            $query .= ", approve_by = :actor_knrp, verified_by = :verified_knrp, verified_at = COALESCE(verified_at, CURRENT_TIMESTAMP)";
+            $query .= ", approve_by = :actor_knrp, verified_by = :verified_knrp, verified_at = :verified_at";
         } elseif ($status === 'Diajukan' && $actorKnrp !== null) {
             $query .= ", approve_by = :actor_knrp";
         } elseif ($status === 'Ditugaskan') {
-            $query .= ", assigned_at = COALESCE(assigned_at, CURRENT_TIMESTAMP)";
+            $query .= ", assigned_at = :assigned_at";
+        } elseif ($status === 'Dalam Proses') {
+            $query .= ", started_at = :started_at";
         } elseif ($status === 'Selesai') {
-            $query .= ", completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)";
+            $query .= ", completed_at = :completed_at";
         } elseif ($status === 'Ditutup') {
-            $query .= ", close_date = COALESCE(close_date, CURRENT_TIMESTAMP)";
+            $query .= ", close_date = :close_date";
         }
 
         if ($remark !== null) {
@@ -244,11 +297,22 @@ class RequestModel
 
         $this->db->query($query);
         $this->db->bind('status', $status);
+        $this->db->bind('updated_at', $now);
+        $this->db->bind('status_updated_at', $now);
         if ($status === 'Diverifikasi') {
             $this->db->bind('actor_knrp', $actorKnrp);
             $this->db->bind('verified_knrp', $actorKnrp);
+            $this->db->bind('verified_at', $now);
         } elseif ($status === 'Diajukan' && $actorKnrp !== null) {
             $this->db->bind('actor_knrp', $actorKnrp);
+        } elseif ($status === 'Ditugaskan') {
+            $this->db->bind('assigned_at', $now);
+        } elseif ($status === 'Dalam Proses') {
+            $this->db->bind('started_at', $now);
+        } elseif ($status === 'Selesai') {
+            $this->db->bind('completed_at', $now);
+        } elseif ($status === 'Ditutup') {
+            $this->db->bind('close_date', $now);
         }
         if ($remark !== null) {
             $this->db->bind('remark', $remark);
@@ -259,12 +323,18 @@ class RequestModel
 
     public function assignWelder($id, $welderId)
     {
+        $now = Security::nowDateTime();
         $this->db->query("UPDATE fabrication_request
                           SET welder_id = :welder_id,
-                              assigned_at = CURRENT_TIMESTAMP,
+                              assigned_at = :assigned_at,
+                              updated_at = :updated_at,
+                              status_updated_at = :status_updated_at,
                               status = 'Ditugaskan'
                           WHERE id = :id");
         $this->db->bind('welder_id', (int) $welderId, Database::PARAM_INT);
+        $this->db->bind('assigned_at', $now);
+        $this->db->bind('updated_at', $now);
+        $this->db->bind('status_updated_at', $now);
         $this->db->bind('id', (int) $id, Database::PARAM_INT);
         return $this->db->execute();
     }
@@ -344,7 +414,7 @@ class RequestModel
         $newResultPhoto = $options['result_photo'] ?? null;
         $removeResultPhoto = ($newResultPhoto === null) && !empty($options['remove_result_photo']);
 
-        $sets = [];
+        $sets = ["updated_at = :updated_at"];
         if ($newPhoto !== null) {
             $sets[] = "photo = :photo";
         } elseif ($removePhoto) {
@@ -357,12 +427,13 @@ class RequestModel
             $sets[] = "result_photo = NULL";
         }
 
-        if (empty($sets)) {
+        if (count($sets) === 1) {
             return true;
         }
 
         $query = "UPDATE fabrication_request SET " . implode(', ', $sets) . " WHERE id = :id";
         $this->db->query($query);
+        $this->db->bind('updated_at', Security::nowDateTime());
         if ($newPhoto !== null) {
             $this->db->bind('photo', $newPhoto);
         }
@@ -390,8 +461,12 @@ class RequestModel
             return false;
         }
 
+        $now = Security::nowDateTime();
+        $month = Security::normalizeMonthLabel($data['month'] ?? ($existing['month'] ?? ''));
         $welderId = isset($data['welder_id']) && (int) $data['welder_id'] > 0 ? (int) $data['welder_id'] : null;
         $status = Security::normalizeStatus($data['status'] ?? $existing['status']) ?? $existing['status'];
+        $statusChanged = ($status !== ($existing['status'] ?? ''));
+        $welderChanged = ($welderId !== null && (int) ($existing['welder_id'] ?? 0) !== $welderId);
 
         $newPhoto = $imageOptions['photo'] ?? $photo;
         $removePhoto = ($newPhoto === null) && !empty($imageOptions['remove_photo']);
@@ -406,16 +481,25 @@ class RequestModel
                       lokasi = :lokasi,
                       status = :status,
                       welder_id = :welder_id,
-                      remark = :remark";
+                      remark = :remark,
+                      updated_at = :updated_at";
 
-        if ($status === 'Diverifikasi' && $existing['status'] !== 'Diverifikasi') {
-            $query .= ", approve_by = :approve_by, verified_by = :verified_by, verified_at = COALESCE(verified_at, CURRENT_TIMESTAMP)";
-        } elseif ($status === 'Ditugaskan' && $existing['status'] !== 'Ditugaskan') {
-            $query .= ", assigned_at = COALESCE(assigned_at, CURRENT_TIMESTAMP)";
-        } elseif ($status === 'Selesai' && $existing['status'] !== 'Selesai') {
-            $query .= ", completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)";
-        } elseif ($status === 'Ditutup' && $existing['status'] !== 'Ditutup') {
-            $query .= ", close_date = COALESCE(close_date, CURRENT_TIMESTAMP)";
+        if ($statusChanged) {
+            $query .= ", status_updated_at = :status_updated_at";
+            if ($status === 'Diverifikasi') {
+                $query .= ", approve_by = :approve_by, verified_by = :verified_by, verified_at = :verified_at";
+            } elseif ($status === 'Ditugaskan') {
+                $query .= ", assigned_at = :assigned_at";
+            } elseif ($status === 'Dalam Proses') {
+                $query .= ", started_at = :started_at";
+            } elseif ($status === 'Selesai') {
+                $query .= ", completed_at = :completed_at";
+            } elseif ($status === 'Ditutup') {
+                $query .= ", close_date = :close_date";
+            }
+        }
+        if ($welderChanged && !($statusChanged && $status === 'Ditugaskan')) {
+            $query .= ", assigned_at = :assigned_at_welder";
         }
 
         if ($newPhoto !== null) {
@@ -433,7 +517,7 @@ class RequestModel
         $query .= " WHERE id = :id";
 
         $this->db->query($query);
-        $this->db->bind('month', $data['month']);
+        $this->db->bind('month', $month);
         $this->db->bind('description', $data['description']);
         $this->db->bind('qty', max(1, (int) $data['qty']), Database::PARAM_INT);
         $this->db->bind('keperluan', $data['keperluan']);
@@ -441,10 +525,26 @@ class RequestModel
         $this->db->bind('status', $status);
         $this->db->bind('welder_id', $welderId, $welderId !== null ? Database::PARAM_INT : null);
         $this->db->bind('remark', $data['remark'] ?? $existing['remark']);
+        $this->db->bind('updated_at', $now);
 
-        if ($status === 'Diverifikasi' && $existing['status'] !== 'Diverifikasi') {
-            $this->db->bind('approve_by', $actorKnrp);
-            $this->db->bind('verified_by', $actorKnrp);
+        if ($statusChanged) {
+            $this->db->bind('status_updated_at', $now);
+            if ($status === 'Diverifikasi') {
+                $this->db->bind('approve_by', $actorKnrp);
+                $this->db->bind('verified_by', $actorKnrp);
+                $this->db->bind('verified_at', $now);
+            } elseif ($status === 'Ditugaskan') {
+                $this->db->bind('assigned_at', $now);
+            } elseif ($status === 'Dalam Proses') {
+                $this->db->bind('started_at', $now);
+            } elseif ($status === 'Selesai') {
+                $this->db->bind('completed_at', $now);
+            } elseif ($status === 'Ditutup') {
+                $this->db->bind('close_date', $now);
+            }
+        }
+        if ($welderChanged && !($statusChanged && $status === 'Ditugaskan')) {
+            $this->db->bind('assigned_at_welder', $now);
         }
 
         if ($newPhoto !== null) {
@@ -487,8 +587,8 @@ class RequestModel
         $attitude = max(1, min(4, (int) $data['attitude']));
         $welderId = (int) ($data['welder_id'] ?? 0);
 
-        $this->db->query("INSERT INTO assessments (request_id, welder_id, evaluator_knrp, interest, responsibility, attitude, notes)
-                          VALUES (:request_id, :welder_id, :evaluator_knrp, :interest, :responsibility, :attitude, :notes)");
+        $this->db->query("INSERT INTO assessments (request_id, welder_id, evaluator_knrp, interest, responsibility, attitude, notes, created_at)
+                          VALUES (:request_id, :welder_id, :evaluator_knrp, :interest, :responsibility, :attitude, :notes, :created_at)");
         $this->db->bind('request_id', (int) $data['request_id'], Database::PARAM_INT);
         $this->db->bind('welder_id', $welderId, Database::PARAM_INT);
         $this->db->bind('evaluator_knrp', $data['evaluator_knrp']);
@@ -496,11 +596,46 @@ class RequestModel
         $this->db->bind('responsibility', $responsibility, Database::PARAM_INT);
         $this->db->bind('attitude', $attitude, Database::PARAM_INT);
         $this->db->bind('notes', $data['notes']);
+        $this->db->bind('created_at', Security::nowDateTime());
         $ok = $this->db->execute();
 
         if ($ok) {
             $this->updateStatus($data['request_id'], 'Ditutup');
         }
         return $ok;
+    }
+
+    public static function enrichRow(array $row): array
+    {
+        $st = $row['status'] ?? 'Draft';
+        $category = 'menunggu';
+        if (in_array($st, ['Ditugaskan', 'Dalam Proses', 'Progress'], true)) {
+            $category = 'proses';
+        } elseif (in_array($st, ['Selesai', 'Ditutup', 'Approved'], true)) {
+            $category = 'selesai';
+        }
+
+        $row['id'] = (int) ($row['id'] ?? 0);
+        $row['qty'] = (int) ($row['qty'] ?? 1);
+        $row['welder_id'] = isset($row['welder_id']) && $row['welder_id'] !== null ? (int) $row['welder_id'] : 0;
+        $row['photo_url'] = Security::imageUrlOrFallback($row['photo'] ?? '', '');
+        $row['result_photo_url'] = Security::imageUrlOrFallback($row['result_photo'] ?? '', '');
+        $row['badge_class'] = Security::badgeClass($st);
+        $row['status_category'] = $category;
+        $row['can_user_edit'] = Security::canUserEdit($st);
+        $row['created_at_fmt'] = Security::formatDateTime($row['created_at'] ?? null);
+        $row['created_at_full'] = Security::formatDateTime($row['created_at'] ?? null, '-', true);
+        $row['updated_at_fmt'] = Security::formatDateTime($row['updated_at'] ?? ($row['created_at'] ?? null));
+        $row['updated_at_full'] = Security::formatDateTime($row['updated_at'] ?? ($row['created_at'] ?? null), '-', true);
+        $row['status_updated_at_fmt'] = Security::formatDateTime($row['status_updated_at'] ?? ($row['updated_at'] ?? ($row['created_at'] ?? null)));
+        $row['status_updated_at_full'] = Security::formatDateTime($row['status_updated_at'] ?? ($row['updated_at'] ?? ($row['created_at'] ?? null)), '-', true);
+        $row['verified_at_full'] = Security::formatDateTime($row['verified_at'] ?? null, '-', true);
+        $row['assigned_at_full'] = Security::formatDateTime($row['assigned_at'] ?? null, '-', true);
+        $row['started_at_full'] = Security::formatDateTime($row['started_at'] ?? null, '-', true);
+        $row['completed_at_full'] = Security::formatDateTime($row['completed_at'] ?? null, '-', true);
+        $row['close_date_full'] = Security::formatDateTime($row['close_date'] ?? null, '-', true);
+        $row['code_admin'] = 'REP-' . str_pad((string) $row['id'], 5, '0', STR_PAD_LEFT);
+        $row['code_user'] = 'REQ-' . str_pad((string) $row['id'], 4, '0', STR_PAD_LEFT);
+        return $row;
     }
 }

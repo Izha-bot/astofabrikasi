@@ -65,6 +65,22 @@ $activeWelders = $activeWelders ?? [];
                         </dl>
                     </div>
                 </div>
+
+                <hr class="my-3">
+                <div class="mb-3">
+                    <h6 class="fw-bold small text-uppercase text-muted mb-2">
+                        <i class="far fa-clock me-1 text-success"></i> Timeline Waktu Otomatis (WIB)
+                    </h6>
+                    <div class="ts-grid" id="detailReqTimelineGrid"></div>
+                </div>
+                <div>
+                    <h6 class="fw-bold small text-uppercase text-muted mb-2">
+                        <i class="fas fa-history me-1 text-primary"></i> Riwayat Aktivitas CRUD &amp; Status
+                    </h6>
+                    <div class="audit-timeline" id="detailReqAuditLogs">
+                        <div class="small text-muted fst-italic">Memuat riwayat...</div>
+                    </div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Tutup</button>
@@ -103,6 +119,10 @@ $activeWelders = $activeWelders ?? [];
                     <div class="mb-0">
                         <label class="form-label" for="statusRemark">Catatan / Remark (Opsional)</label>
                         <textarea class="form-control" name="remark" id="statusRemark" rows="2" placeholder="Tambahkan catatan pengerjaan atau verifikasi..."></textarea>
+                    </div>
+                    <div class="auto-time-banner mt-3">
+                        <span><i class="far fa-clock me-1"></i> Waktu perubahan status otomatis:</span>
+                        <strong data-live-clock="true"><?= Security::formatDateTime(Security::nowDateTime(), '-', true) ?></strong>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -167,11 +187,15 @@ $activeWelders = $activeWelders ?? [];
                 <?= Security::field() ?>
                 <input type="hidden" name="action" value="add">
                 <div class="modal-body">
+                    <div class="auto-time-banner mb-3">
+                        <span><i class="fas fa-magic me-1"></i> Tanggal &amp; waktu tercatat otomatis (tanpa input manual):</span>
+                        <strong data-live-clock="true"><?= Security::formatDateTime(Security::nowDateTime(), '-', true) ?></strong>
+                    </div>
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label" for="addMonth">Bulan Fabrikasi <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="addMonth" name="month" placeholder="Contoh: Desember 2026" required>
-                            <div class="invalid-feedback">Bulan fabrikasi wajib diisi.</div>
+                            <label class="form-label" for="addMonth">Periode Bulan <span class="text-muted fw-normal">(Otomatis)</span></label>
+                            <input type="text" class="form-control" id="addMonth" name="month" value="<?= Security::e(Security::currentMonthLabel()) ?>" placeholder="Otomatis: <?= Security::e(Security::currentMonthLabel()) ?>">
+                            <div class="form-text small">Terisi otomatis sesuai waktu saat ini.</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label" for="addQty">Jumlah (Qty) <span class="text-danger">*</span></label>
@@ -258,10 +282,17 @@ $activeWelders = $activeWelders ?? [];
                 <input type="hidden" name="action" value="edit">
                 <input type="hidden" name="id" id="editReportId">
                 <div class="modal-body">
+                    <div class="auto-time-banner mb-3">
+                        <div>
+                            <div class="small">Dibuat: <strong id="editCreatedAtDisplay">-</strong></div>
+                            <div class="small">Terakhir diperbarui: <strong id="editUpdatedAtDisplay">-</strong></div>
+                        </div>
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">Update waktu otomatis saat disimpan</span>
+                    </div>
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label" for="editMonth">Bulan Fabrikasi <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="editMonth" name="month" required>
+                            <label class="form-label" for="editMonth">Periode Bulan</label>
+                            <input type="text" class="form-control" id="editMonth" name="month" placeholder="Otomatis jika dikosongkan">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label" for="editQty">Jumlah (Qty) <span class="text-danger">*</span></label>
@@ -398,6 +429,34 @@ $activeWelders = $activeWelders ?? [];
                     <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Simpan Perubahan Foto</button>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Riwayat Aktivitas CRUD (Termasuk Hapus) -->
+<div class="modal fade" id="crudHistoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">
+                    <i class="fas fa-history me-2 text-primary"></i> Riwayat Aktivitas Data Laporan (CRUD)
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-3">
+                    Menampilkan pencatatan otomatis tanggal dan waktu (hingga detik) untuk setiap aktivitas tambah, ubah, perubahan status, dan hapus laporan.
+                </p>
+                <div class="audit-timeline" id="crudHistoryModalList" style="max-height: 420px;">
+                    <div class="small text-muted fst-italic py-2">Memuat riwayat...</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" id="btnRefreshCrudHistory">
+                    <i class="fas fa-sync-alt me-1"></i> Muat Ulang
+                </button>
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Tutup</button>
+            </div>
         </div>
     </div>
 </div>

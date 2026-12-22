@@ -21,28 +21,28 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
     <div class="stat-card">
         <div class="stat-icon green"><i class="fas fa-clipboard-list"></i></div>
         <div class="stat-info">
-            <span class="stat-value"><?= $totalPermohonan ?></span>
+            <span class="stat-value" id="userStatTotal"><?= $totalPermohonan ?></span>
             <span class="stat-label">Total Permohonan Saya</span>
         </div>
     </div>
     <div class="stat-card">
         <div class="stat-icon amber"><i class="fas fa-clock"></i></div>
         <div class="stat-info">
-            <span class="stat-value"><?= $totalPending ?></span>
+            <span class="stat-value" id="userStatPending"><?= $totalPending ?></span>
             <span class="stat-label">Menunggu Proses</span>
         </div>
     </div>
     <div class="stat-card">
         <div class="stat-icon purple"><i class="fas fa-cogs"></i></div>
         <div class="stat-info">
-            <span class="stat-value"><?= $totalProses ?></span>
+            <span class="stat-value" id="userStatProses"><?= $totalProses ?></span>
             <span class="stat-label">Sedang Dikerjakan</span>
         </div>
     </div>
     <div class="stat-card">
         <div class="stat-icon blue"><i class="fas fa-check-double"></i></div>
         <div class="stat-info">
-            <span class="stat-value"><?= $totalSelesai ?></span>
+            <span class="stat-value" id="userStatSelesai"><?= $totalSelesai ?></span>
             <span class="stat-label">Telah Selesai</span>
         </div>
     </div>
@@ -52,25 +52,30 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
     <div class="card-header flex-column flex-md-row align-items-start align-items-md-center gap-3">
         <div>
             <h5 class="card-title mb-1"><i class="fas fa-tasks"></i> Tabel Permohonan Saya</h5>
-            <span class="text-muted small">Total <b id="userReqTotalCount"><?= $totalPermohonan ?></b> permohonan &bull; Klik foto untuk memperbesar</span>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="text-muted small">Total <b id="userReqTotalCount"><?= $totalPermohonan ?></b> permohonan</span>
+                <span class="live-sync-pill" id="userLiveSyncPill" title="Status & data otomatis diperbarui tanpa refresh">
+                    <span class="live-sync-dot"></span>
+                    <span class="live-sync-text">Live • <?= Security::formatDateTime(Security::nowDateTime(), '-', true) ?></span>
+                </span>
+            </div>
         </div>
-        <div class="position-relative" style="min-width: 215px;">
-            <input type="text" class="form-control form-control-sm ps-4" id="searchUserPermohonan" placeholder="Cari permohonan..." style="border-radius: 8px;">
-            <i class="fas fa-search position-absolute top-50 start-0 translate-middle-y ms-2 text-muted" style="font-size: 0.78rem;"></i>
+        <div class="table-search-wrap">
+            <i class="fas fa-search"></i>
+            <input type="text" class="form-control" id="searchUserPermohonan" placeholder="Cari permohonan...">
         </div>
     </div>
 
     <div class="table-responsive">
-        <table class="table" id="userRequestsTable" data-custom-pagination="true">
+        <table class="table table-compact" id="userRequestsTable" data-custom-pagination="true">
             <thead>
                 <tr>
-                    <th style="width: 55px;" class="ps-4">No</th>
-                    <th>Foto &amp; Deskripsi</th>
-                    <th>Bulan</th>
-                    <th>Lokasi Area</th>
-                    <th>Welder</th>
-                    <th>Status</th>
-                    <th class="text-center pe-4" style="min-width: 185px;">Tindakan</th>
+                    <th class="col-no">No</th>
+                    <th class="col-report">Permohonan &amp; Area</th>
+                    <th class="col-time" title="D = Dibuat, U = Diperbarui (WIB)">Waktu (D / U)</th>
+                    <th class="col-welder">Welder</th>
+                    <th class="col-status">Status</th>
+                    <th class="col-actions">Aksi</th>
                 </tr>
             </thead>
             <tbody id="userRequestsTbody">
@@ -79,64 +84,69 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                     $photoUrl = Security::imageUrlOrFallback($req['photo'] ?? '', '');
                     $resultPhotoUrl = Security::imageUrlOrFallback($req['result_photo'] ?? '', '');
                     $canEdit = Security::canUserEdit($st);
+                    $createdFmt = Security::formatDateTime($req['created_at'] ?? null);
+                    $updatedFmt = Security::formatDateTime($req['updated_at'] ?? ($req['created_at'] ?? null));
+                    $statusUpdFmt = Security::formatDateTime($req['status_updated_at'] ?? ($req['updated_at'] ?? ($req['created_at'] ?? null)));
                 ?>
-                    <tr data-search-text="<?= Security::e(strtolower(($req['description'] ?? '') . ' ' . ($req['lokasi'] ?? '') . ' ' . ($req['month'] ?? '') . ' ' . $st)) ?>">
-                        <td class="ps-4 text-muted fw-bold row-number"><?= $no++ ?></td>
-                        <td>
-                            <div class="d-flex align-items-center gap-3">
+                    <tr data-id="<?= (int) $req['id'] ?>"
+                        data-search-text="<?= Security::e(strtolower(($req['description'] ?? '') . ' ' . ($req['lokasi'] ?? '') . ' ' . ($req['month'] ?? '') . ' ' . $st . ' REQ-' . str_pad((string) $req['id'], 4, '0', STR_PAD_LEFT))) ?>">
+                        <td class="col-no text-muted fw-semibold row-number"><?= $no++ ?></td>
+                        <td class="col-report">
+                            <div class="report-cell">
                                 <?= render_request_thumbs($photoUrl, $resultPhotoUrl, (string) ($req['description'] ?? ''), (string) ($req['lokasi'] ?? '')) ?>
-                                <div class="d-flex flex-column" style="max-width: 240px;">
-                                    <span class="fw-bold text-truncate" title="<?= Security::e($req['description'] ?? '') ?>">
+                                <div class="report-cell-body">
+                                    <span class="report-title" title="<?= Security::e($req['description'] ?? '') ?>">
                                         <?= Security::e($req['description'] ?? '') ?>
                                     </span>
-                                    <span class="text-muted small">
-                                        REQ-<?= str_pad((string) $req['id'], 4, '0', STR_PAD_LEFT) ?> &bull; Qty: <?= (int) ($req['qty'] ?? 1) ?>
-                                    </span>
+                                    <div class="report-meta">
+                                        <span class="report-meta-code">REQ-<?= str_pad((string) $req['id'], 4, '0', STR_PAD_LEFT) ?></span>
+                                        <span class="report-meta-qty">Qty: <?= (int) ($req['qty'] ?? 1) ?></span>
+                                        <span class="report-meta-loc" title="<?= Security::e($req['lokasi'] ?: '-') ?>">
+                                            <i class="fas fa-map-marker-alt text-danger"></i><?= Security::e($req['lokasi'] ?: '-') ?>
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         </td>
-                        <td class="text-muted small">
-                            <i class="far fa-calendar-alt me-1"></i><?= Security::e($req['month'] ?? '-') ?>
+                        <td class="col-time">
+                            <div class="timestamp-stack" title="Dibuat: <?= Security::e($createdFmt) ?> WIB | Diperbarui: <?= Security::e($updatedFmt) ?> WIB | Periode: <?= Security::e($req['month'] ?? '-') ?>">
+                                <span class="ts-row ts-primary"><span class="ts-badge is-create" title="Dibuat">D</span><?= $createdFmt ?></span>
+                                <span class="ts-row ts-secondary"><span class="ts-badge is-update" title="Diperbarui">U</span><?= $updatedFmt ?></span>
+                            </div>
                         </td>
-                        <td class="text-muted small">
-                            <i class="fas fa-map-marker-alt me-1 text-danger"></i><?= Security::e($req['lokasi'] ?: '-') ?>
-                        </td>
-                        <td>
+                        <td class="col-welder">
                             <?php if (!empty($req['welder_nama'])): ?>
-                                <span class="badge bg-light border text-dark"><?= Security::e($req['welder_nama']) ?></span>
+                                <span class="welder-pill" title="<?= Security::e($req['welder_nama']) ?>">
+                                    <i class="fas fa-hard-hat text-warning"></i><span class="text-truncate"><?= Security::e($req['welder_nama']) ?></span>
+                                </span>
                             <?php else: ?>
-                                <span class="text-muted small">Menunggu</span>
+                                <span class="welder-pill is-muted">Menunggu</span>
                             <?php endif; ?>
                         </td>
-                        <td>
-                            <span class="badge <?= Security::badgeClass($st) ?>"><?= Security::e($st) ?></span>
+                        <td class="col-status">
+                            <div class="status-cell">
+                                <span class="badge <?= Security::badgeClass($st) ?>"><?= Security::e($st) ?></span>
+                                <span class="status-time" title="Update status: <?= Security::e($statusUpdFmt) ?> WIB">
+                                    <i class="far fa-clock me-1"></i><?= $statusUpdFmt ?>
+                                </span>
+                            </div>
                         </td>
-                        <td class="text-center pe-4">
-                            <div class="d-inline-flex gap-1 flex-wrap justify-content-center">
-                                <button type="button" class="btn btn-sm btn-outline-dark user-detail-btn"
-                                    title="Lihat Detail"
-                                    data-id="<?= (int) $req['id'] ?>"
-                                    data-desc="<?= Security::e($req['description'] ?? '') ?>"
-                                    data-keperluan="<?= Security::e($req['keperluan'] ?? '') ?>"
-                                    data-qty="<?= (int) ($req['qty'] ?? 1) ?>"
-                                    data-status="<?= Security::e($st) ?>"
-                                    data-month="<?= Security::e($req['month'] ?? '') ?>"
-                                    data-location="<?= Security::e($req['lokasi'] ?? '') ?>"
-                                    data-welder="<?= Security::e($req['welder_nama'] ?? 'Belum ditugaskan') ?>"
-                                    data-remark="<?= Security::e($req['remark'] ?? '-') ?>"
-                                    data-photo="<?= Security::e($photoUrl) ?>"
-                                    data-result-photo="<?= Security::e($resultPhotoUrl) ?>">
+                        <td class="col-actions">
+                            <div class="action-group">
+                                <button type="button" class="btn btn-outline-dark btn-icon-sq user-detail-btn"
+                                    title="Lihat Detail &amp; Riwayat"
+                                    data-id="<?= (int) $req['id'] ?>">
                                     <i class="fas fa-eye"></i>
                                 </button>
 
-                                <a class="btn btn-sm btn-outline-danger"
+                                <a class="btn btn-outline-danger btn-icon-sq"
                                     href="<?= BASEURL ?>/generate_pdf_users.php?id=<?= (int) $req['id'] ?>"
                                     target="_blank" rel="noopener" title="Unduh PDF">
                                     <i class="fas fa-file-pdf"></i>
                                 </a>
 
                                 <?php if ($canEdit): ?>
-                                    <button type="button" class="btn btn-sm btn-outline-primary user-edit-btn"
+                                    <button type="button" class="btn btn-outline-primary btn-icon-sq user-edit-btn"
                                         title="Edit Permohonan"
                                         data-id="<?= (int) $req['id'] ?>"
                                         data-month="<?= Security::e($req['month'] ?? '') ?>"
@@ -144,23 +154,21 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                                         data-desc="<?= Security::e($req['description'] ?? '') ?>"
                                         data-keperluan="<?= Security::e($req['keperluan'] ?? '') ?>"
                                         data-lokasi="<?= Security::e($req['lokasi'] ?? '') ?>"
-                                        data-photo="<?= Security::e($photoUrl) ?>">
+                                        data-photo="<?= Security::e($photoUrl) ?>"
+                                        data-created-at-full="<?= Security::e(Security::formatDateTime($req['created_at'] ?? null, '-', true)) ?>"
+                                        data-updated-at-full="<?= Security::e(Security::formatDateTime($req['updated_at'] ?? ($req['created_at'] ?? null), '-', true)) ?>">
                                         <i class="fas fa-edit"></i>
                                     </button>
 
-                                    <form action="<?= BASEURL ?>/dashboard" method="POST" class="d-inline mb-0 user-delete-form">
-                                        <?= Security::field() ?>
-                                        <input type="hidden" name="action" value="delete">
-                                        <input type="hidden" name="id" value="<?= (int) $req['id'] ?>">
-                                        <button type="button" class="btn btn-sm btn-outline-danger user-delete-btn"
-                                            data-desc="<?= Security::e($req['description'] ?? '') ?>" title="Batalkan/Hapus">
-                                            <i class="fas fa-trash"></i>
-                                        </button>
-                                    </form>
+                                    <button type="button" class="btn btn-outline-danger btn-icon-sq user-delete-btn"
+                                        data-id="<?= (int) $req['id'] ?>"
+                                        data-desc="<?= Security::e($req['description'] ?? '') ?>" title="Batalkan/Hapus">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
                                 <?php endif; ?>
 
                                 <?php if ($st === 'Selesai'): ?>
-                                    <button type="button" class="btn btn-sm btn-warning text-dark rate-btn"
+                                    <button type="button" class="btn btn-warning text-dark btn-action-label rate-btn"
                                         title="Beri Penilaian Welder" data-bs-toggle="modal"
                                         data-bs-target="#ratingModal" data-id="<?= (int) $req['id'] ?>">
                                         <i class="fas fa-star"></i> Nilai
@@ -171,8 +179,8 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                     </tr>
                 <?php endforeach; else: ?>
                     <tr class="no-data-row">
-                        <td colspan="7" class="text-center py-5 text-muted">
-                            <i class="fas fa-file-contract d-block mb-3" style="font-size: 2.5rem; opacity: 0.3;"></i>
+                        <td colspan="6" class="text-center py-5 text-muted">
+                            <i class="fas fa-file-contract d-block mb-3" style="font-size: 2.2rem; opacity: 0.3;"></i>
                             <div class="fw-semibold">Belum Ada Permohonan</div>
                             <p class="small mt-1 mb-0">Klik tombol "Permohonan Baru" untuk mengajukan pekerjaan fabrikasi.</p>
                         </td>
@@ -190,7 +198,7 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
 
 <!-- Modal Detail Permohonan User -->
 <div class="modal fade" id="userDetailModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title fw-bold"><i class="fas fa-file-invoice me-2 text-success"></i> Detail Permohonan <span id="uDetId" class="text-muted fs-6"></span></h5>
@@ -225,6 +233,22 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                     <dt class="col-sm-4 text-muted mb-0">Status</dt>
                     <dd class="col-sm-8 mb-0"><span class="badge bg-light text-dark border" id="uDetStatus">-</span></dd>
                 </dl>
+
+                <hr class="my-3">
+                <div class="mb-3">
+                    <h6 class="fw-bold small text-uppercase text-muted mb-2">
+                        <i class="far fa-clock me-1 text-success"></i> Timeline Waktu Otomatis (WIB)
+                    </h6>
+                    <div class="ts-grid" id="uDetTimelineGrid"></div>
+                </div>
+                <div>
+                    <h6 class="fw-bold small text-uppercase text-muted mb-2">
+                        <i class="fas fa-history me-1 text-primary"></i> Riwayat Aktivitas &amp; Status
+                    </h6>
+                    <div class="audit-timeline" id="uDetAuditLogs">
+                        <div class="small text-muted fst-italic">Memuat riwayat...</div>
+                    </div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary w-100" data-bs-dismiss="modal">Tutup</button>
@@ -246,10 +270,17 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                 <input type="hidden" name="action" value="update">
                 <input type="hidden" name="id" id="uEditId">
                 <div class="modal-body">
+                    <div class="auto-time-banner mb-3">
+                        <div>
+                            <div class="small">Dibuat: <strong id="uEditCreatedAtDisplay">-</strong></div>
+                            <div class="small">Terakhir diperbarui: <strong id="uEditUpdatedAtDisplay">-</strong></div>
+                        </div>
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">Update waktu otomatis</span>
+                    </div>
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label" for="uEditMonth">Bulan Pelaksanaan <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="uEditMonth" name="month" required>
+                            <label class="form-label" for="uEditMonth">Periode Bulan</label>
+                            <input type="text" class="form-control" id="uEditMonth" name="month" placeholder="Otomatis jika kosong">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label" for="uEditQty">Kuantitas (Qty) <span class="text-danger">*</span></label>
@@ -338,6 +369,10 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
                         <label class="form-label">Catatan Tambahan</label>
                         <textarea class="form-control" name="notes" rows="3" placeholder="Masukkan komentar terkait hasil pengerjaan..."></textarea>
                     </div>
+                    <div class="auto-time-banner mt-3">
+                        <span><i class="far fa-clock me-1"></i> Waktu penutupan tercatat otomatis:</span>
+                        <strong data-live-clock="true"><?= Security::formatDateTime(Security::nowDateTime(), '-', true) ?></strong>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Nanti Saja</button>
@@ -350,69 +385,220 @@ require_once dirname(__DIR__) . '/templates/request_thumbs.php';
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const baseUrl = '<?= BASEURL ?>';
     const tbody = document.getElementById('userRequestsTbody');
+    const esc = (v) => AstoUI.escapeHtml(v);
+    let activeDetailId = null;
+    let liveSync = null;
 
-    new AstoTableManager({
+    const tableManager = new AstoTableManager({
         tbody: '#userRequestsTbody',
         searchInput: '#searchUserPermohonan',
         paginationList: '#userReqPaginationList',
         paginationInfo: '#userReqPaginationInfo',
         totalCountEl: '#userReqTotalCount',
-        colspan: 7,
+        colspan: 6,
         rowsPerPage: 10
     });
 
     AstoUI.bindImagePreview('#uEditPhoto', '#uEditPhotoPreview', '#uEditPhotoWrap');
 
+    function buildUserRowHtml(req, idx, isHighlighted) {
+        const st = req.status || 'Draft';
+        const photoUrl = req.photo_url || '';
+        const resUrl = req.result_photo_url || '';
+        const thumbs = window.AstoLiveSync.renderThumbsHtml(photoUrl, resUrl, req.description || '', req.lokasi || '');
+        const searchText = [req.description, req.lokasi, req.month, st, req.code_user].filter(Boolean).join(' ').toLowerCase();
+        const welderHtml = req.welder_nama
+            ? `<span class="welder-pill" title="${esc(req.welder_nama)}"><i class="fas fa-hard-hat text-warning"></i><span class="text-truncate">${esc(req.welder_nama)}</span></span>`
+            : `<span class="welder-pill is-muted">Menunggu</span>`;
+        const editBtns = req.can_user_edit ? `
+            <button type="button" class="btn btn-outline-primary btn-icon-sq user-edit-btn"
+                title="Edit Permohonan"
+                data-id="${req.id}"
+                data-month="${esc(req.month || '')}"
+                data-qty="${req.qty || 1}"
+                data-desc="${esc(req.description || '')}"
+                data-keperluan="${esc(req.keperluan || '')}"
+                data-lokasi="${esc(req.lokasi || '')}"
+                data-photo="${esc(photoUrl)}"
+                data-created-at-full="${esc(req.created_at_full || '-')}"
+                data-updated-at-full="${esc(req.updated_at_full || '-')}">
+                <i class="fas fa-edit"></i>
+            </button>
+            <button type="button" class="btn btn-outline-danger btn-icon-sq user-delete-btn"
+                data-id="${req.id}"
+                data-desc="${esc(req.description || '')}" title="Batalkan/Hapus">
+                <i class="fas fa-trash"></i>
+            </button>` : '';
+        const rateBtn = st === 'Selesai' ? `
+            <button type="button" class="btn btn-warning text-dark btn-action-label rate-btn"
+                title="Beri Penilaian Welder" data-bs-toggle="modal"
+                data-bs-target="#ratingModal" data-id="${req.id}">
+                <i class="fas fa-star"></i> Nilai
+            </button>` : '';
+
+        return `
+            <tr data-id="${req.id}" data-search-text="${esc(searchText)}" class="${isHighlighted ? 'row-just-updated' : ''}">
+                <td class="col-no text-muted fw-semibold row-number">${idx + 1}</td>
+                <td class="col-report">
+                    <div class="report-cell">
+                        ${thumbs}
+                        <div class="report-cell-body">
+                            <span class="report-title" title="${esc(req.description || '')}">${esc(req.description || '')}</span>
+                            <div class="report-meta">
+                                <span class="report-meta-code">${esc(req.code_user)}</span>
+                                <span class="report-meta-qty">Qty: ${req.qty || 1}</span>
+                                <span class="report-meta-loc" title="${esc(req.lokasi || '-')}"><i class="fas fa-map-marker-alt text-danger"></i>${esc(req.lokasi || '-')}</span>
+                            </div>
+                        </div>
+                    </div>
+                </td>
+                <td class="col-time">${window.AstoLiveSync.renderTimeStackHtml(req)}</td>
+                <td class="col-welder">${welderHtml}</td>
+                <td class="col-status">
+                    <div class="status-cell">
+                        <span class="badge ${esc(req.badge_class || 'badge-draft')}">${esc(st)}</span>
+                        <span class="status-time" title="Update status: ${esc(req.status_updated_at_full || req.updated_at_full || '-')}">
+                            <i class="far fa-clock me-1"></i>${esc(req.status_updated_at_fmt || req.updated_at_fmt || '-')}
+                        </span>
+                    </div>
+                </td>
+                <td class="col-actions">
+                    <div class="action-group">
+                        <button type="button" class="btn btn-outline-dark btn-icon-sq user-detail-btn" title="Lihat Detail &amp; Riwayat" data-id="${req.id}">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        <a class="btn btn-outline-danger btn-icon-sq" href="${esc(baseUrl)}/generate_pdf_users.php?id=${req.id}" target="_blank" rel="noopener" title="Unduh PDF">
+                            <i class="fas fa-file-pdf"></i>
+                        </a>
+                        ${editBtns}
+                        ${rateBtn}
+                    </div>
+                </td>
+            </tr>`;
+    }
+
+    function fillUserDetailModal(d) {
+        activeDetailId = String(d.id);
+        document.getElementById('uDetId').textContent = '#' + (d.code_user || ('REQ-' + String(d.id || 0).padStart(4, '0')));
+        document.getElementById('uDetDesc').textContent = d.description || '-';
+        document.getElementById('uDetKeperluan').textContent = d.keperluan || '-';
+        document.getElementById('uDetQty').textContent = d.qty || '1';
+        document.getElementById('uDetMonth').textContent = d.month || '-';
+        document.getElementById('uDetLokasi').textContent = d.lokasi || '-';
+        document.getElementById('uDetWelder').textContent = d.welder_nama || 'Belum ditugaskan';
+        document.getElementById('uDetRemark').textContent = d.remark || '-';
+
+        const stEl = document.getElementById('uDetStatus');
+        if (stEl) {
+            stEl.textContent = d.status || '-';
+            stEl.className = `badge ${d.badge_class || 'badge-draft'}`;
+        }
+
+        const imgRow = document.getElementById('uDetImagesRow');
+        const pWrap = document.getElementById('uDetPhotoWrap');
+        const pImg = document.getElementById('uDetPhoto');
+        const rWrap = document.getElementById('uDetResultPhotoWrap');
+        const rImg = document.getElementById('uDetResultPhoto');
+        const reqUrl = d.photo_url || '';
+        const resUrl = d.result_photo_url || '';
+
+        if (reqUrl) {
+            pImg.src = reqUrl;
+            pImg.dataset.src = reqUrl;
+            pImg.dataset.title = `${d.description || 'Permohonan'} — Foto Request`;
+            pWrap.classList.remove('d-none');
+            pWrap.className = resUrl ? 'col-6' : 'col-12';
+        } else {
+            pImg.src = '';
+            pWrap.classList.add('d-none');
+        }
+
+        if (resUrl) {
+            rImg.src = resUrl;
+            rImg.dataset.src = resUrl;
+            rImg.dataset.title = `${d.description || 'Permohonan'} — Foto Hasil Pengerjaan`;
+            rWrap.classList.remove('d-none');
+            rWrap.className = reqUrl ? 'col-6' : 'col-12';
+        } else {
+            rImg.src = '';
+            rWrap.classList.add('d-none');
+        }
+
+        imgRow.classList.toggle('d-none', !(reqUrl || resUrl));
+        const gridEl = document.getElementById('uDetTimelineGrid');
+        if (gridEl) gridEl.innerHTML = window.AstoLiveSync.renderTimestampGridHtml(d);
+    }
+
+    if (window.AstoLiveSync) {
+        liveSync = window.AstoLiveSync.create({
+            baseUrl,
+            intervalMs: 3000,
+            indicatorSelector: '#userLiveSyncPill',
+            onUpdate: function (payload, meta) {
+                const rows = payload.data || [];
+                const stats = payload.stats || {};
+                const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val ?? 0); };
+                setTxt('userStatTotal', stats.total);
+                setTxt('userStatPending', stats.menunggu);
+                setTxt('userStatProses', stats.proses);
+                setTxt('userStatSelesai', stats.selesai);
+
+                if (rows.length === 0) {
+                    tbody.innerHTML = `<tr class="no-data-row"><td colspan="6" class="text-center py-5 text-muted"><i class="fas fa-file-contract d-block mb-3" style="font-size: 2.2rem; opacity: 0.3;"></i><div class="fw-semibold">Belum Ada Permohonan</div><p class="small mt-1 mb-0">Klik tombol "Permohonan Baru" untuk mengajukan pekerjaan fabrikasi.</p></td></tr>`;
+                } else {
+                    tbody.innerHTML = rows.map((r, i) => buildUserRowHtml(r, i, meta.changedIds.has(String(r.id)))).join('');
+                }
+                tableManager.refreshRows();
+
+                const modalEl = document.getElementById('userDetailModal');
+                if (activeDetailId && modalEl && modalEl.classList.contains('show') && meta.changedIds.has(String(activeDetailId))) {
+                    const updated = rows.find((r) => String(r.id) === String(activeDetailId));
+                    if (updated) {
+                        fillUserDetailModal(updated);
+                        window.AstoLiveSync.loadRequestHistory({
+                            baseUrl,
+                            id: activeDetailId,
+                            containerEl: document.getElementById('uDetAuditLogs'),
+                        });
+                    }
+                }
+            }
+        });
+    }
+
+    document.getElementById('userDetailModal')?.addEventListener('hidden.bs.modal', function () {
+        activeDetailId = null;
+    });
+
     tbody.addEventListener('click', async function (e) {
         const detBtn = e.target.closest('.user-detail-btn');
         if (detBtn) {
-            document.getElementById('uDetId').textContent = '#REQ-' + String(detBtn.dataset.id || 0).padStart(4, '0');
-            document.getElementById('uDetDesc').textContent = detBtn.dataset.desc || '-';
-            document.getElementById('uDetKeperluan').textContent = detBtn.dataset.keperluan || '-';
-            document.getElementById('uDetQty').textContent = detBtn.dataset.qty || '1';
-            document.getElementById('uDetMonth').textContent = detBtn.dataset.month || '-';
-            document.getElementById('uDetLokasi').textContent = detBtn.dataset.location || '-';
-            document.getElementById('uDetWelder').textContent = detBtn.dataset.welder || 'Belum ditugaskan';
-            document.getElementById('uDetRemark').textContent = detBtn.dataset.remark || '-';
-            document.getElementById('uDetStatus').textContent = detBtn.dataset.status || '-';
-
-            const imgRow = document.getElementById('uDetImagesRow');
-            const pWrap = document.getElementById('uDetPhotoWrap');
-            const pImg = document.getElementById('uDetPhoto');
-            const rWrap = document.getElementById('uDetResultPhotoWrap');
-            const rImg = document.getElementById('uDetResultPhoto');
-            const reqUrl = detBtn.dataset.photo || '';
-            const resUrl = detBtn.dataset.resultPhoto || '';
-
-            if (reqUrl) {
-                pImg.src = reqUrl;
-                pImg.dataset.src = reqUrl;
-                pImg.dataset.title = `${detBtn.dataset.desc || 'Permohonan'} — Foto Request`;
-                pWrap.classList.remove('d-none');
-                pWrap.className = resUrl ? 'col-6' : 'col-12';
-            } else {
-                pImg.src = '';
-                pWrap.classList.add('d-none');
+            const id = detBtn.dataset.id;
+            AstoUI.showLoading('Memuat Detail...', 'Mengambil data & riwayat waktu.');
+            try {
+                const fd = new FormData();
+                fd.append('action', 'get_detail');
+                fd.append('id', id);
+                const res = await fetch(`${baseUrl}/ajax/user_requests`, { method: 'POST', body: fd });
+                const json = await res.json();
+                AstoUI.closeLoading();
+                if (json.status === 'success' && json.data) {
+                    fillUserDetailModal(json.data);
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('userDetailModal')).show();
+                    window.AstoLiveSync.loadRequestHistory({
+                        baseUrl,
+                        id,
+                        containerEl: document.getElementById('uDetAuditLogs'),
+                    });
+                } else {
+                    AstoUI.toast('error', json.message || 'Gagal memuat detail.');
+                }
+            } catch (_) {
+                AstoUI.closeLoading();
+                AstoUI.toast('error', 'Gagal terhubung ke server.');
             }
-
-            if (resUrl) {
-                rImg.src = resUrl;
-                rImg.dataset.src = resUrl;
-                rImg.dataset.title = `${detBtn.dataset.desc || 'Permohonan'} — Foto Hasil Pengerjaan`;
-                rWrap.classList.remove('d-none');
-                rWrap.className = reqUrl ? 'col-6' : 'col-12';
-            } else {
-                rImg.src = '';
-                rWrap.classList.add('d-none');
-            }
-
-            if (reqUrl || resUrl) {
-                imgRow.classList.remove('d-none');
-            } else {
-                imgRow.classList.add('d-none');
-            }
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('userDetailModal')).show();
             return;
         }
 
@@ -424,6 +610,11 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('uEditDesc').value = editBtn.dataset.desc || '';
             document.getElementById('uEditKeperluan').value = editBtn.dataset.keperluan || '';
             document.getElementById('uEditLokasi').value = editBtn.dataset.lokasi || '';
+            const cEl = document.getElementById('uEditCreatedAtDisplay');
+            const uEl = document.getElementById('uEditUpdatedAtDisplay');
+            if (cEl) cEl.textContent = editBtn.dataset.createdAtFull || '-';
+            if (uEl) uEl.textContent = editBtn.dataset.updatedAtFull || '-';
+
             const uPhotoInput = document.getElementById('uEditPhoto');
             const uRemWrap = document.getElementById('uEditRemovePhotoWrap');
             const uRemCheck = document.getElementById('uEditRemovePhoto');
@@ -458,16 +649,34 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const delBtn = e.target.closest('.user-delete-btn');
         if (delBtn) {
-            const form = delBtn.closest('.user-delete-form');
+            const id = delBtn.dataset.id;
             const ok = await AstoUI.confirm({
                 title: 'Batalkan Permohonan?',
-                html: `Hapus permohonan <b>${AstoUI.escapeHtml(delBtn.dataset.desc || '')}</b> secara permanen?`,
+                html: `Hapus permohonan <b>${esc(delBtn.dataset.desc || '')}</b> secara permanen?`,
                 confirmText: 'Ya, Hapus!',
                 isDanger: true
             });
-            if (ok && form) {
-                AstoUI.showLoading('Menghapus Permohonan...');
-                form.submit();
+            if (!ok) return;
+            AstoUI.showLoading('Menghapus Permohonan...');
+            try {
+                const fd = new FormData();
+                fd.append('action', 'delete');
+                fd.append('id', id);
+                const res = await fetch(`${baseUrl}/ajax/user_requests`, { method: 'POST', body: fd });
+                const json = await res.json();
+                AstoUI.closeLoading();
+                if (json.status === 'success') {
+                    AstoUI.toast('success', json.message || 'Permohonan dihapus.');
+                    if (liveSync) {
+                        await liveSync.syncNow(true);
+                        liveSync.broadcastChange({ action: 'delete', id });
+                    }
+                } else {
+                    AstoUI.toast('error', json.message || 'Gagal menghapus permohonan.');
+                }
+            } catch (_) {
+                AstoUI.closeLoading();
+                AstoUI.toast('error', 'Terjadi kesalahan koneksi.');
             }
             return;
         }
@@ -483,12 +692,63 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!AstoUI.validateForm(this)) return;
         const ok = await AstoUI.confirm({
             title: 'Simpan Perubahan Permohonan?',
-            text: 'Data permohonan Anda akan diperbarui.',
+            text: 'Data permohonan dan waktu pembaruan akan otomatis diperbarui di semua tampilan.',
             confirmText: 'Ya, Simpan'
         });
         if (!ok) return;
-        AstoUI.showLoading('Menyimpan Perubahan...');
-        this.submit();
+
+        const submitBtn = this.querySelector('button[type="submit"]');
+        AstoUI.setButtonLoading(submitBtn, true, 'Menyimpan...');
+        try {
+            const fd = new FormData(this);
+            fd.set('action', 'update');
+            const res = await fetch(`${baseUrl}/ajax/user_requests`, { method: 'POST', body: fd });
+            const json = await res.json();
+            if (json.status === 'success') {
+                bootstrap.Modal.getInstance(document.getElementById('userEditModal'))?.hide();
+                AstoUI.toast('success', json.message || 'Permohonan diperbarui.');
+                if (liveSync) {
+                    await liveSync.syncNow(true);
+                    liveSync.broadcastChange({ action: 'update' });
+                }
+            } else {
+                AstoUI.toast('error', json.message || 'Gagal memperbarui permohonan.');
+            }
+        } catch (_) {
+            AstoUI.toast('error', 'Terjadi kesalahan koneksi.');
+        } finally {
+            AstoUI.setButtonLoading(submitBtn, false);
+        }
     });
+
+    document.getElementById('ratingForm')?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!AstoUI.validateForm(this)) return;
+        const submitBtn = this.querySelector('button[type="submit"]');
+        AstoUI.setButtonLoading(submitBtn, true, 'Menyimpan...');
+        try {
+            const fd = new FormData(this);
+            fd.set('action', 'rate');
+            const res = await fetch(`${baseUrl}/ajax/user_requests`, { method: 'POST', body: fd });
+            const json = await res.json();
+            if (json.status === 'success') {
+                bootstrap.Modal.getInstance(document.getElementById('ratingModal'))?.hide();
+                this.reset();
+                this.classList.remove('was-validated');
+                AstoUI.toast('success', json.message || 'Penilaian disimpan & laporan ditutup.');
+                if (liveSync) {
+                    await liveSync.syncNow(true);
+                    liveSync.broadcastChange({ action: 'rate' });
+                }
+            } else {
+                AstoUI.toast('error', json.message || 'Gagal menyimpan penilaian.');
+            }
+        } catch (_) {
+            AstoUI.toast('error', 'Terjadi kesalahan koneksi.');
+        } finally {
+            AstoUI.setButtonLoading(submitBtn, false);
+        }
+    }, true);
 });
 </script>

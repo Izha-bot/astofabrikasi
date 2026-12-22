@@ -23,6 +23,9 @@ function get_base64_image(string $path): string
     return '';
 }
 
+Security::ensureRequestImageColumns($conn);
+Security::ensureRequestTimestampColumns($conn);
+
 $sql = "SELECT
             fr.id,
             fr.month,
@@ -32,6 +35,8 @@ $sql = "SELECT
             fr.lokasi,
             fr.remark,
             fr.created_at,
+            fr.updated_at,
+            fr.status_updated_at,
             fr.status,
             u.nama AS user_nama,
             w.nama AS welder_nama,
@@ -45,7 +50,7 @@ $result = $conn->query($sql);
 
 $logoPath = is_file(__DIR__ . '/assets/img/logo.png') ? __DIR__ . '/assets/img/logo.png' : '';
 $logoBase64 = $logoPath ? get_base64_image($logoPath) : '';
-$now = date('d-m-Y H:i:s');
+$now = date('d/m/Y H:i:s');
 $logoHtml = $logoBase64 !== '' ? '<img src="' . $logoBase64 . '" alt="Logo Perusahaan" class="logo">' : '';
 
 $html = <<<HTML
@@ -86,6 +91,8 @@ $html = <<<HTML
                 <th>Keperluan</th>
                 <th>Welder</th>
                 <th>Status</th>
+                <th>Waktu Dibuat</th>
+                <th>Update Status</th>
                 <th>Approved By</th>
                 <th>Remark</th>
             </tr>
@@ -98,6 +105,8 @@ if ($result && $result->num_rows > 0) {
     while ($row = $result->fetch_assoc()) {
         $document_number = htmlspecialchars((string) $row['id']) . ' / ASTO / ' . htmlspecialchars((string) $row['month']) . ' / ' . date('Y', strtotime($row['created_at']));
         $remark_text = nl2br(htmlspecialchars((string) ($row['remark'] ?: '-')));
+        $created_fmt = Security::formatDateTime($row['created_at'] ?? null, '-', true);
+        $status_upd_fmt = Security::formatDateTime($row['status_updated_at'] ?? ($row['updated_at'] ?? ($row['created_at'] ?? null)), '-', true);
         $html .= '<tr>
             <td>' . $no++ . '</td>
             <td>' . $document_number . '</td>
@@ -108,12 +117,14 @@ if ($result && $result->num_rows > 0) {
             <td>' . htmlspecialchars((string) $row['keperluan']) . '</td>
             <td>' . htmlspecialchars((string) ($row['welder_nama'] ?? 'Belum Ditentukan')) . '</td>
             <td>' . htmlspecialchars((string) $row['status']) . '</td>
+            <td>' . $created_fmt . '</td>
+            <td>' . $status_upd_fmt . '</td>
             <td>' . htmlspecialchars((string) ($row['admin_approve_by_nama'] ?? 'Belum Disetujui')) . '</td>
             <td>' . $remark_text . '</td>
         </tr>';
     }
 } else {
-    $html .= '<tr><td colspan="11" style="text-align:center;">Belum ada data permintaan fabrikasi.</td></tr>';
+    $html .= '<tr><td colspan="13" style="text-align:center;">Belum ada data permintaan fabrikasi.</td></tr>';
 }
 
 $html .= <<<HTML

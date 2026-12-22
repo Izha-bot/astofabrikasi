@@ -1,14 +1,22 @@
 /**
- * ASTO FABRIKASI - Shared Admin Fabrication Requests CRUD Controller
+ * ASTO FABRIKASI - Shared Admin Fabrication Requests CRUD Controller (Real-Time, No Reload)
  * Digunakan oleh admin/dashboard.php dan admin/report.php
  */
 (function (window, document) {
     'use strict';
 
+    function esc(v) {
+        return AstoUI.escapeHtml(v);
+    }
+
     window.initAdminRequestsPage = function (opts) {
         const baseUrl = opts.baseUrl || '';
+        const mode = opts.mode || 'dashboard'; // 'dashboard' | 'report'
         const tbody = document.querySelector(opts.tbodySelector);
         if (!tbody) return;
+
+        let activeDetailId = null;
+        let liveSync = null;
 
         const tableManager = new window.AstoTableManager({
             tbody: opts.tbodySelector,
@@ -77,7 +85,271 @@
             }
         }
 
-        // Helper for AJAX submit with validation, loading, and toast
+        function buildActionButtons(req) {
+            const id = req.id;
+            const photoUrl = req.photo_url || '';
+            const resUrl = req.result_photo_url || '';
+            return `
+                <div class="action-group">
+                    <button type="button" class="btn btn-outline-dark btn-icon-sq admin-detail-btn"
+                        data-id="${id}" title="Lihat Detail &amp; Riwayat">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                    <button type="button" class="btn btn-outline-success btn-icon-sq update-status-btn"
+                        data-id="${id}"
+                        data-desc="${esc(req.description || '')}"
+                        data-status="${esc(req.status || '')}"
+                        data-remark="${esc(req.remark || '')}"
+                        title="Ubah Status">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                    <button type="button" class="btn btn-outline-primary btn-icon-sq assign-welder-btn"
+                        data-id="${id}"
+                        data-desc="${esc(req.description || '')}"
+                        data-welder-id="${req.welder_id || 0}"
+                        title="Tugaskan Welder">
+                        <i class="fas fa-hard-hat"></i>
+                    </button>
+                    <button type="button" class="btn btn-outline-info btn-icon-sq edit-report-btn"
+                        data-id="${id}"
+                        data-desc="${esc(req.description || '')}"
+                        data-month="${esc(req.month || '')}"
+                        data-qty="${req.qty || 1}"
+                        data-keperluan="${esc(req.keperluan || '')}"
+                        data-lokasi="${esc(req.lokasi || '')}"
+                        data-status="${esc(req.status || '')}"
+                        data-welder-id="${req.welder_id || 0}"
+                        data-remark="${esc(req.remark || '')}"
+                        data-photo="${esc(photoUrl)}"
+                        data-result-photo="${esc(resUrl)}"
+                        data-created-at-full="${esc(req.created_at_full || '-')}"
+                        data-updated-at-full="${esc(req.updated_at_full || '-')}"
+                        title="Edit Laporan">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-icon-sq photo-report-btn"
+                        data-id="${id}"
+                        data-desc="${esc(req.description || '')}"
+                        data-photo="${esc(photoUrl)}"
+                        data-result-photo="${esc(resUrl)}"
+                        title="Kelola Foto Request &amp; Hasil">
+                        <i class="fas fa-camera"></i>
+                    </button>
+                    <a class="btn btn-outline-danger btn-icon-sq"
+                        href="${esc(baseUrl)}/generate_pdf.php?id=${id}"
+                        target="_blank" rel="noopener" title="Unduh PDF">
+                        <i class="fas fa-file-pdf"></i>
+                    </a>
+                    <button type="button" class="btn btn-outline-danger btn-icon-sq delete-report-btn"
+                        data-id="${id}"
+                        data-desc="${esc(req.description || '')}"
+                        title="Hapus Laporan">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>`;
+        }
+
+        function buildRowHtml(req, index, isHighlighted) {
+            const st = req.status || 'Draft';
+            const checkboxClass = mode === 'report' ? 'row-select-check-report' : 'row-select-check';
+            const thumbs = window.AstoLiveSync.renderThumbsHtml(req.photo_url || '', req.result_photo_url || '', req.description || '', req.lokasi || '');
+            const searchText = [req.description, req.lokasi, req.month, req.welder_nama, req.user_nama, st, req.code_admin]
+                .filter(Boolean).join(' ').toLowerCase();
+            const welderHtml = req.welder_nama
+                ? `<span class="welder-pill" title="${esc(req.welder_nama)}"><i class="fas fa-hard-hat text-warning"></i><span class="text-truncate">${esc(req.welder_nama)}</span></span>`
+                : `<span class="welder-pill is-empty">Belum Ada</span>`;
+            const statusHtml = `
+                <div class="status-cell">
+                    <span class="badge ${esc(req.badge_class || 'badge-draft')}">${esc(st)}</span>
+                    <span class="status-time" title="Update status: ${esc(req.status_updated_at_full || req.updated_at_full || '-')}">
+                        <i class="far fa-clock me-1"></i>${esc(req.status_updated_at_fmt || req.updated_at_fmt || '-')}
+                    </span>
+                </div>`;
+            const timeHtml = window.AstoLiveSync.renderTimeStackHtml(req);
+            const highlightCls = isHighlighted ? 'row-just-updated' : '';
+
+            return `
+                <tr data-id="${req.id}" data-status-category="${esc(req.status_category || 'menunggu')}"
+                    data-search-text="${esc(searchText)}" class="${highlightCls}">
+                    <td class="col-check">
+                        <input type="checkbox" class="${checkboxClass}" value="${req.id}">
+                    </td>
+                    <td class="col-no text-muted fw-semibold row-number">${index + 1}</td>
+                    <td class="col-report">
+                        <div class="report-cell">
+                            ${thumbs}
+                            <div class="report-cell-body">
+                                <span class="report-title" title="${esc(req.description || '-')}">${esc(req.description || '-')}</span>
+                                <div class="report-meta">
+                                    <span class="report-meta-code">${esc(req.code_admin)}</span>
+                                    <span class="report-meta-qty">Qty: ${req.qty || 1}</span>
+                                    <span class="report-meta-loc" title="${esc(req.lokasi || '-')}"><i class="fas fa-map-marker-alt text-danger"></i>${esc(req.lokasi || '-')}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="col-time">${timeHtml}</td>
+                    <td class="col-welder">${welderHtml}</td>
+                    <td class="col-status">${statusHtml}</td>
+                    <td class="col-actions">${buildActionButtons(req)}</td>
+                </tr>`;
+        }
+
+        function fillDetailModal(d) {
+            activeDetailId = String(d.id);
+            document.getElementById('detailReqCode').textContent = d.code_admin || `REP-${String(d.id).padStart(5, '0')}`;
+            document.getElementById('detailReqDesc').textContent = d.description || '-';
+            document.getElementById('detailReqUser').textContent = `${d.user_nama || '-'} (${d.request_by_knrp || '-'})`;
+            document.getElementById('detailReqMonth').textContent = d.month || '-';
+            document.getElementById('detailReqQty').textContent = `${d.qty || 1} unit`;
+            document.getElementById('detailReqKeperluan').textContent = d.keperluan || '-';
+            document.getElementById('detailReqLokasi').textContent = d.lokasi || '-';
+            document.getElementById('detailReqWelder').textContent = d.welder_nama || 'Belum ditugaskan';
+
+            const stEl = document.getElementById('detailReqStatus');
+            if (stEl) {
+                stEl.textContent = d.status || '-';
+                stEl.className = `badge ${d.badge_class || 'badge-draft'}`;
+            }
+            document.getElementById('detailReqRemark').textContent = d.remark || '-';
+
+            const imagesCol = document.getElementById('detailReqImagesCol');
+            const photoWrap = document.getElementById('detailReqPhotoWrap');
+            const photoImg = document.getElementById('detailReqPhoto');
+            const resultWrap = document.getElementById('detailReqResultPhotoWrap');
+            const resultImg = document.getElementById('detailReqResultPhoto');
+
+            const reqUrl = d.photo_url || '';
+            const resUrl = d.result_photo_url || '';
+
+            if (reqUrl) {
+                photoImg.src = reqUrl;
+                photoImg.dataset.src = reqUrl;
+                photoImg.dataset.title = `${d.description || 'Laporan'} — Foto Request`;
+                photoWrap.classList.remove('d-none');
+            } else {
+                photoImg.src = '';
+                photoWrap.classList.add('d-none');
+            }
+
+            if (resUrl) {
+                resultImg.src = resUrl;
+                resultImg.dataset.src = resUrl;
+                resultImg.dataset.title = `${d.description || 'Laporan'} — Foto Hasil Pengerjaan`;
+                resultWrap.classList.remove('d-none');
+            } else {
+                resultImg.src = '';
+                resultWrap.classList.add('d-none');
+            }
+
+            if (reqUrl || resUrl) {
+                imagesCol?.classList.remove('d-none');
+            } else {
+                imagesCol?.classList.add('d-none');
+            }
+
+            const assessWrap = document.getElementById('detailReqAssessmentWrap');
+            if (d.interest) {
+                const avg = ((Number(d.interest) + Number(d.responsibility) + Number(d.attitude)) / 3).toFixed(1);
+                document.getElementById('detailReqAssessment').textContent =
+                    `Rata-rata ${avg}/4 (Ketertarikan: ${d.interest}, Tanggung Jawab: ${d.responsibility}, Sikap: ${d.attitude})` +
+                    (d.assessment_notes ? ` — "${d.assessment_notes}"` : '');
+                assessWrap.classList.remove('d-none');
+            } else {
+                assessWrap.classList.add('d-none');
+            }
+
+            const gridEl = document.getElementById('detailReqTimelineGrid');
+            if (gridEl) {
+                gridEl.innerHTML = window.AstoLiveSync.renderTimestampGridHtml(d);
+            }
+        }
+
+        function renderEmptyState() {
+            const cols = opts.colspan || 7;
+            return mode === 'report'
+                ? `<tr class="no-data-row"><td colspan="${cols}" class="text-center py-5 text-muted"><i class="fas fa-folder-open d-block mb-3" style="font-size: 2.2rem; opacity: 0.3;"></i><div class="fw-semibold">Belum Ada Rekap Laporan</div></td></tr>`
+                : `<tr class="no-data-row"><td colspan="${cols}" class="text-center py-5 text-muted"><i class="fas fa-folder-open d-block mb-3" style="font-size: 2.2rem; opacity: 0.3;"></i><div class="fw-semibold">Belum Ada Data Laporan Fabrikasi</div><small class="text-muted">Klik tombol "Tambah Laporan" untuk membuat data baru.</small></td></tr>`;
+        }
+
+        function applyLiveUpdate(payload, meta) {
+            const rows = payload.data || [];
+            if (payload.stats && typeof opts.onStatsUpdate === 'function') {
+                opts.onStatsUpdate(payload.stats, payload.chart || null);
+            }
+
+            if (rows.length === 0) {
+                tbody.innerHTML = renderEmptyState();
+            } else {
+                tbody.innerHTML = rows.map((r, idx) => buildRowHtml(r, idx, meta.changedIds.has(String(r.id)))).join('');
+            }
+            tableManager.refreshRows();
+
+            // Refresh open detail modal seamlessly if viewing an updated record
+            const detailModalEl = document.getElementById('adminDetailModal');
+            if (activeDetailId && detailModalEl && detailModalEl.classList.contains('show')) {
+                const updatedRow = rows.find((r) => String(r.id) === String(activeDetailId));
+                if (updatedRow && meta.changedIds.has(String(activeDetailId))) {
+                    fillDetailModal(updatedRow);
+                    window.AstoLiveSync.loadRequestHistory({
+                        baseUrl,
+                        id: activeDetailId,
+                        containerEl: document.getElementById('detailReqAuditLogs'),
+                    });
+                }
+            }
+        }
+
+        // Start real-time sync engine
+        if (window.AstoLiveSync) {
+            liveSync = window.AstoLiveSync.create({
+                baseUrl,
+                intervalMs: 3000,
+                indicatorSelector: opts.liveIndicatorSelector || '#adminLiveSyncPill',
+                onUpdate: applyLiveUpdate,
+            });
+        }
+
+        // Clear activeDetailId when modal closes
+        document.getElementById('adminDetailModal')?.addEventListener('hidden.bs.modal', function () {
+            activeDetailId = null;
+        });
+
+        // Reset add form previews cleanly when modal opens
+        document.getElementById('addReportModal')?.addEventListener('show.bs.modal', function () {
+            const form = document.getElementById('addReportForm');
+            form?.classList.remove('was-validated');
+        });
+
+        // Load recent CRUD history modal (including DELETE timestamps)
+        async function loadRecentCrudHistory() {
+            const listEl = document.getElementById('crudHistoryModalList');
+            if (!listEl) return;
+            listEl.innerHTML = '<div class="small text-muted py-2"><span class="spinner-border spinner-border-sm me-2"></span>Memuat riwayat CRUD...</div>';
+            try {
+                const fd = new FormData();
+                fd.append('action', 'recent_logs');
+                const res = await fetch(`${baseUrl}/ajax/request_history`, { method: 'POST', body: fd });
+                const json = await res.json();
+                if (json.status === 'success') {
+                    listEl.innerHTML = window.AstoLiveSync.renderAuditLogsHtml(json.data || []);
+                } else {
+                    listEl.innerHTML = `<div class="small text-danger">${esc(json.message || 'Gagal memuat riwayat.')}</div>`;
+                }
+            } catch (_) {
+                listEl.innerHTML = '<div class="small text-danger">Gagal terhubung ke server.</div>';
+            }
+        }
+
+        document.querySelectorAll('.btn-open-crud-history').forEach((btn) => {
+            btn.addEventListener('click', function () {
+                loadRecentCrudHistory();
+                window.bootstrap.Modal.getOrCreateInstance(document.getElementById('crudHistoryModal')).show();
+            });
+        });
+        document.getElementById('btnRefreshCrudHistory')?.addEventListener('click', loadRecentCrudHistory);
+
+        // Helper for AJAX submit with validation, loading, toast, and instant live sync (no reload!)
         async function submitAjaxForm(form, actionName, modalId, confirmOpts = null) {
             if (!AstoUI.validateForm(form)) return;
             if (confirmOpts) {
@@ -97,8 +369,19 @@
 
                 if (result.status === 'success') {
                     window.bootstrap.Modal.getInstance(document.getElementById(modalId))?.hide();
+                    if (actionName === 'add') {
+                        const prevMonth = form.querySelector('#addMonth')?.value || '';
+                        form.reset();
+                        form.classList.remove('was-validated');
+                        if (prevMonth && form.querySelector('#addMonth')) form.querySelector('#addMonth').value = prevMonth;
+                        document.getElementById('addFotoPreviewWrap')?.classList.add('d-none');
+                        document.getElementById('addResultFotoPreviewWrap')?.classList.add('d-none');
+                    }
                     AstoUI.toast('success', result.message || 'Berhasil disimpan.');
-                    setTimeout(() => window.location.reload(), 650);
+                    if (liveSync) {
+                        await liveSync.syncNow(true);
+                        liveSync.broadcastChange({ action: actionName });
+                    }
                 } else {
                     AstoUI.toast('error', result.message || 'Gagal menyimpan data.');
                 }
@@ -114,7 +397,7 @@
             const detailBtn = e.target.closest('.admin-detail-btn');
             if (detailBtn) {
                 const id = detailBtn.dataset.id;
-                AstoUI.showLoading('Memuat Detail...', 'Mengambil informasi laporan.');
+                AstoUI.showLoading('Memuat Detail...', 'Mengambil informasi laporan & riwayat waktu.');
                 try {
                     const fd = new FormData();
                     fd.append('action', 'get_detail');
@@ -123,65 +406,13 @@
                     const json = await res.json();
                     AstoUI.closeLoading();
                     if (json.status === 'success' && json.data) {
-                        const d = json.data;
-                        document.getElementById('detailReqCode').textContent = `REP-${String(d.id).padStart(5, '0')}`;
-                        document.getElementById('detailReqDesc').textContent = d.description || '-';
-                        document.getElementById('detailReqUser').textContent = `${d.user_nama || '-'} (${d.request_by_knrp || '-'})`;
-                        document.getElementById('detailReqMonth').textContent = d.month || '-';
-                        document.getElementById('detailReqQty').textContent = `${d.qty || 1} unit`;
-                        document.getElementById('detailReqKeperluan').textContent = d.keperluan || '-';
-                        document.getElementById('detailReqLokasi').textContent = d.lokasi || '-';
-                        document.getElementById('detailReqWelder').textContent = d.welder_nama || 'Belum ditugaskan';
-                        document.getElementById('detailReqStatus').textContent = d.status || '-';
-                        document.getElementById('detailReqRemark').textContent = d.remark || '-';
-
-                        const imagesCol = document.getElementById('detailReqImagesCol');
-                        const photoWrap = document.getElementById('detailReqPhotoWrap');
-                        const photoImg = document.getElementById('detailReqPhoto');
-                        const resultWrap = document.getElementById('detailReqResultPhotoWrap');
-                        const resultImg = document.getElementById('detailReqResultPhoto');
-
-                        const reqUrl = d.photo_url || (d.photo ? `${baseUrl}/${d.photo.replace(/^\/+/, '')}` : '');
-                        const resUrl = d.result_photo_url || (d.result_photo ? `${baseUrl}/${d.result_photo.replace(/^\/+/, '')}` : '');
-
-                        if (reqUrl) {
-                            photoImg.src = reqUrl;
-                            photoImg.dataset.src = reqUrl;
-                            photoImg.dataset.title = `${d.description || 'Laporan'} — Foto Request`;
-                            photoWrap.classList.remove('d-none');
-                        } else {
-                            photoImg.src = '';
-                            photoWrap.classList.add('d-none');
-                        }
-
-                        if (resUrl) {
-                            resultImg.src = resUrl;
-                            resultImg.dataset.src = resUrl;
-                            resultImg.dataset.title = `${d.description || 'Laporan'} — Foto Hasil Pengerjaan`;
-                            resultWrap.classList.remove('d-none');
-                        } else {
-                            resultImg.src = '';
-                            resultWrap.classList.add('d-none');
-                        }
-
-                        if (reqUrl || resUrl) {
-                            imagesCol?.classList.remove('d-none');
-                        } else {
-                            imagesCol?.classList.add('d-none');
-                        }
-
-                        const assessWrap = document.getElementById('detailReqAssessmentWrap');
-                        if (d.interest) {
-                            const avg = ((Number(d.interest) + Number(d.responsibility) + Number(d.attitude)) / 3).toFixed(1);
-                            document.getElementById('detailReqAssessment').textContent =
-                                `Rata-rata ${avg}/4 (Ketertarikan: ${d.interest}, Tanggung Jawab: ${d.responsibility}, Sikap: ${d.attitude})` +
-                                (d.assessment_notes ? ` — "${d.assessment_notes}"` : '');
-                            assessWrap.classList.remove('d-none');
-                        } else {
-                            assessWrap.classList.add('d-none');
-                        }
-
+                        fillDetailModal(json.data);
                         window.bootstrap.Modal.getOrCreateInstance(document.getElementById('adminDetailModal')).show();
+                        window.AstoLiveSync.loadRequestHistory({
+                            baseUrl,
+                            id,
+                            containerEl: document.getElementById('detailReqAuditLogs'),
+                        });
                     } else {
                         AstoUI.toast('error', json.message || 'Gagal memuat detail.');
                     }
@@ -222,6 +453,11 @@
                 document.getElementById('editKeperluan').value = editBtn.dataset.keperluan || '';
                 document.getElementById('editLokasi').value = editBtn.dataset.lokasi || '';
                 document.getElementById('editRemark').value = editBtn.dataset.remark || '';
+
+                const createdEl = document.getElementById('editCreatedAtDisplay');
+                const updatedEl = document.getElementById('editUpdatedAtDisplay');
+                if (createdEl) createdEl.textContent = editBtn.dataset.createdAtFull || '-';
+                if (updatedEl) updatedEl.textContent = editBtn.dataset.updatedAtFull || '-';
 
                 setModalImageState({
                     inputId: 'editFoto',
@@ -279,7 +515,7 @@
                 const safeDesc = AstoUI.escapeHtml(deleteBtn.dataset.desc || `ID #${id}`);
                 const confirmed = await AstoUI.confirm({
                     title: 'Hapus Laporan Ini?',
-                    html: `Hapus laporan <b>${safeDesc}</b> secara permanen?`,
+                    html: `Hapus laporan <b>${safeDesc}</b> secara permanen?<br><small class="text-muted">Waktu penghapusan akan tercatat otomatis di Riwayat CRUD.</small>`,
                     confirmText: 'Ya, Hapus!',
                     isDanger: true,
                 });
@@ -295,7 +531,10 @@
                     AstoUI.closeLoading();
                     if (result.status === 'success') {
                         AstoUI.toast('success', result.message || 'Laporan dihapus.');
-                        setTimeout(() => window.location.reload(), 650);
+                        if (liveSync) {
+                            await liveSync.syncNow(true);
+                            liveSync.broadcastChange({ action: 'delete', id });
+                        }
                     } else {
                         AstoUI.toast('error', result.message || 'Gagal menghapus laporan.');
                     }
@@ -315,7 +554,7 @@
 
                 const confirmed = await AstoUI.confirm({
                     title: 'Hapus Data Terpilih?',
-                    html: `Hapus <b>${count} laporan fabrikasi</b> yang dipilih secara permanen?`,
+                    html: `Hapus <b>${count} laporan fabrikasi</b> yang dipilih secara permanen?<br><small class="text-muted">Waktu penghapusan akan tercatat otomatis di Riwayat CRUD.</small>`,
                     confirmText: `Ya, Hapus ${count} Data`,
                     isDanger: true,
                 });
@@ -330,8 +569,12 @@
                     const result = await res.json();
                     AstoUI.closeLoading();
                     if (result.status === 'success') {
+                        tableManager.clearSelection();
                         AstoUI.toast('success', result.message || `${count} laporan dihapus.`);
-                        setTimeout(() => window.location.reload(), 700);
+                        if (liveSync) {
+                            await liveSync.syncNow(true);
+                            liveSync.broadcastChange({ action: 'bulk_delete' });
+                        }
                     } else {
                         AstoUI.toast('error', result.message || 'Gagal menghapus data terpilih.');
                     }
@@ -352,7 +595,7 @@
             e.preventDefault();
             submitAjaxForm(this, 'edit', 'editReportModal', {
                 title: 'Simpan Perubahan Laporan?',
-                text: 'Data permohonan akan diperbarui di sistem dan halaman terkait.',
+                text: 'Data permohonan dan waktu pembaruan akan otomatis diperbarui di semua tampilan.',
                 confirmText: 'Ya, Perbarui',
             });
         });

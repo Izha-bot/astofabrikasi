@@ -190,7 +190,9 @@ $dashboardPath = $role === 'admin' ? 'admin' : ($role === 'welder' ? 'welder' : 
                                 data-status-class="<?= Security::e($sClass) ?>"
                                 data-welder="<?= Security::e($card['welder_nama'] ?? 'Belum ditugaskan') ?>"
                                 data-photo="<?= Security::e($reqPhotoUrl) ?>"
-                                data-result-photo="<?= Security::e($resPhotoUrl) ?>">
+                                data-result-photo="<?= Security::e($resPhotoUrl) ?>"
+                                data-created-at="<?= Security::e(Security::formatDateTime($card['created_at'] ?? null, '-', true)) ?>"
+                                data-status-updated-at="<?= Security::e(Security::formatDateTime($card['status_updated_at'] ?? ($card['updated_at'] ?? ($card['created_at'] ?? null)), '-', true)) ?>">
 
                                 <?php if ($reqPhotoUrl !== '' && $resPhotoUrl !== ''): ?>
                                     <div class="card-img-wrap card-img-split" style="height: 175px;">
@@ -243,9 +245,12 @@ $dashboardPath = $role === 'admin' ? 'admin' : ($role === 'welder' ? 'welder' : 
                                         <i class="fas fa-map-marker-alt me-1"></i><?= Security::e($card['lokasi'] ?: 'Area Workshop') ?>
                                     </span>
                                     <h3 class="card-title"><?= Security::e($card['description'] ?? 'Laporan Fabrikasi') ?></h3>
-                                    <div class="d-flex align-items-center justify-content-between text-muted small mb-2">
+                                    <div class="d-flex align-items-center justify-content-between text-muted small mb-1">
                                         <span><i class="far fa-calendar-alt me-1"></i><?= Security::e($card['month'] ?? '-') ?></span>
                                         <span><i class="fas fa-cubes me-1"></i>Qty: <?= (int) ($card['qty'] ?? 1) ?></span>
+                                    </div>
+                                    <div class="text-muted mb-2" style="font-size: 0.72rem; font-variant-numeric: tabular-nums;">
+                                        <i class="far fa-clock me-1"></i><?= Security::formatDateTime($card['created_at'] ?? null, '-', true) ?>
                                     </div>
                                     <div class="card-meta">
                                         <span class="status-badge <?= $sClass ?>"><?= Security::e($cardStatus) ?></span>
@@ -374,8 +379,14 @@ $dashboardPath = $role === 'admin' ? 'admin' : ($role === 'welder' ? 'welder' : 
                         <dt class="col-sm-4 text-muted mb-2">Welder</dt>
                         <dd class="col-sm-8 mb-2"><span class="badge bg-light text-dark border" id="pubRepWelder">-</span></dd>
 
-                        <dt class="col-sm-4 text-muted mb-0">Status</dt>
-                        <dd class="col-sm-8 mb-0"><span class="status-badge" id="pubRepStatus">-</span></dd>
+                        <dt class="col-sm-4 text-muted mb-2">Status</dt>
+                        <dd class="col-sm-8 mb-2"><span class="status-badge" id="pubRepStatus">-</span></dd>
+
+                        <dt class="col-sm-4 text-muted mb-2">Waktu Dibuat</dt>
+                        <dd class="col-sm-8 mb-2" id="pubRepCreatedAt" style="font-variant-numeric: tabular-nums;">-</dd>
+
+                        <dt class="col-sm-4 text-muted mb-0">Update Status</dt>
+                        <dd class="col-sm-8 mb-0" id="pubRepStatusUpdatedAt" style="font-variant-numeric: tabular-nums;">-</dd>
                     </dl>
                 </div>
             </div>
@@ -440,6 +451,10 @@ $dashboardPath = $role === 'admin' ? 'admin' : ($role === 'welder' ? 'welder' : 
                 const statusEl = document.getElementById('pubRepStatus');
                 statusEl.textContent = card.dataset.status || '-';
                 statusEl.className = 'status-badge ' + (card.dataset.statusClass || 'status-other');
+                const crEl = document.getElementById('pubRepCreatedAt');
+                if (crEl) crEl.textContent = card.dataset.createdAt || '-';
+                const suEl = document.getElementById('pubRepStatusUpdatedAt');
+                if (suEl) suEl.textContent = card.dataset.statusUpdatedAt || '-';
 
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('publicReportDetailModal')).show();
             });

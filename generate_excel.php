@@ -35,17 +35,19 @@ $sheet = $spreadsheet->getActiveSheet();
 $sheet->setTitle('Laporan Fabrikasi');
 
 $sheet->setCellValue('A1', 'LAPORAN DATA FABRIKASI - KPP MINING (ASTO FABRIKASI)');
-$sheet->mergeCells('A1:N1');
+$sheet->mergeCells('A1:P1');
 $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
 $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-$sheet->setCellValue('A2', 'Diekspor pada: ' . date('d-m-Y H:i') . ' WIB');
-$sheet->mergeCells('A2:N2');
+$sheet->setCellValue('A2', 'Diekspor pada: ' . date('d/m/Y H:i:s') . ' WIB');
+$sheet->mergeCells('A2:P2');
 $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
 $headers = [
     'No',
-    'Date Input',
+    'Waktu Dibuat',
+    'Terakhir Diperbarui',
+    'Update Status Terakhir',
     'Request by',
     'FR Description',
     'FR Detail',
@@ -83,9 +85,10 @@ $headerStyle = [
     ],
 ];
 
-$sheet->getStyle('A4:N4')->applyFromArray($headerStyle);
+$sheet->getStyle('A4:P4')->applyFromArray($headerStyle);
 
 Security::ensureRequestImageColumns($conn);
+Security::ensureRequestTimestampColumns($conn);
 
 $sql = "SELECT
             fr.id,
@@ -99,6 +102,8 @@ $sql = "SELECT
             fr.welder_id,
             fr.remark,
             fr.created_at,
+            fr.updated_at,
+            fr.status_updated_at,
             fr.status,
             fr.close_date,
             u.nama AS user_nama,
@@ -124,29 +129,31 @@ $no = 1;
 if ($result->num_rows > 0) {
     while ($row = $result->fetch_assoc()) {
         $sheet->setCellValue('A' . $rowNumber, $no++);
-        $sheet->setCellValue('B' . $rowNumber, date('d-m-Y H:i', strtotime($row['created_at'])));
-        $sheet->setCellValueExplicit('C' . $rowNumber, excel_safe_text($row['user_nama'] ?? '-'), DataType::TYPE_STRING);
-        $sheet->setCellValueExplicit('D' . $rowNumber, excel_safe_text($row['description']), DataType::TYPE_STRING);
-        $sheet->setCellValueExplicit('E' . $rowNumber, excel_safe_text($row['keperluan']), DataType::TYPE_STRING);
-        $sheet->setCellValue('F' . $rowNumber, (int) $row['qty']);
-        $sheet->setCellValueExplicit('G' . $rowNumber, excel_safe_text($row['welder_nama'] ?? 'Belum Ditentukan'), DataType::TYPE_STRING);
-        $sheet->setCellValueExplicit('H' . $rowNumber, excel_safe_text($row['remark'] ?? '-'), DataType::TYPE_STRING);
-        $sheet->setCellValueExplicit('I' . $rowNumber, excel_safe_text($row['admin_approve_by_nama'] ?? 'Belum'), DataType::TYPE_STRING);
-        $sheet->setCellValueExplicit('J' . $rowNumber, excel_safe_text($row['status']), DataType::TYPE_STRING);
-        $sheet->setCellValue('K' . $rowNumber, !empty($row['close_date']) ? date('d-m-Y H:i', strtotime($row['close_date'])) : 'Belum Selesai');
-        $sheet->setCellValue('L' . $rowNumber, !empty($row['photo']) ? 'Ada Foto' : '-');
-        $sheet->setCellValue('M' . $rowNumber, !empty($row['result_photo']) ? 'Ada Foto' : '-');
-        $sheet->setCellValueExplicit('N' . $rowNumber, excel_safe_text($row['month']), DataType::TYPE_STRING);
+        $sheet->setCellValue('B' . $rowNumber, Security::formatDateTime($row['created_at'] ?? null, '-', true));
+        $sheet->setCellValue('C' . $rowNumber, Security::formatDateTime($row['updated_at'] ?? ($row['created_at'] ?? null), '-', true));
+        $sheet->setCellValue('D' . $rowNumber, Security::formatDateTime($row['status_updated_at'] ?? ($row['updated_at'] ?? ($row['created_at'] ?? null)), '-', true));
+        $sheet->setCellValueExplicit('E' . $rowNumber, excel_safe_text($row['user_nama'] ?? '-'), DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('F' . $rowNumber, excel_safe_text($row['description']), DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('G' . $rowNumber, excel_safe_text($row['keperluan']), DataType::TYPE_STRING);
+        $sheet->setCellValue('H' . $rowNumber, (int) $row['qty']);
+        $sheet->setCellValueExplicit('I' . $rowNumber, excel_safe_text($row['welder_nama'] ?? 'Belum Ditentukan'), DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('J' . $rowNumber, excel_safe_text($row['remark'] ?? '-'), DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('K' . $rowNumber, excel_safe_text($row['admin_approve_by_nama'] ?? 'Belum'), DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('L' . $rowNumber, excel_safe_text($row['status']), DataType::TYPE_STRING);
+        $sheet->setCellValue('M' . $rowNumber, !empty($row['close_date']) ? Security::formatDateTime($row['close_date'], '-', true) : 'Belum Selesai');
+        $sheet->setCellValue('N' . $rowNumber, !empty($row['photo']) ? 'Ada Foto' : '-');
+        $sheet->setCellValue('O' . $rowNumber, !empty($row['result_photo']) ? 'Ada Foto' : '-');
+        $sheet->setCellValueExplicit('P' . $rowNumber, excel_safe_text($row['month']), DataType::TYPE_STRING);
         $rowNumber++;
     }
 } else {
     $sheet->setCellValue('A5', 'Tidak ada data');
-    $sheet->mergeCells('A5:N5');
+    $sheet->mergeCells('A5:P5');
     $sheet->getStyle('A5')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
     $rowNumber = 6;
 }
 
-foreach (range('A', 'N') as $column) {
+foreach (range('A', 'P') as $column) {
     $sheet->getColumnDimension($column)->setAutoSize(true);
 }
 
@@ -163,7 +170,7 @@ $dataStyle = [
     ],
 ];
 
-$sheet->getStyle('A5:N' . ($rowNumber - 1))->applyFromArray($dataStyle);
+$sheet->getStyle('A5:P' . ($rowNumber - 1))->applyFromArray($dataStyle);
 
 header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 header('Content-Disposition: attachment;filename="data_fabrikasi_' . date('Y-m-d_His') . '.xlsx"');

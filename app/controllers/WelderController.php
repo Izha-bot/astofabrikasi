@@ -54,9 +54,9 @@ class WelderController extends Controller
                         Security::deleteFile($resultPhoto);
                     }
 
-                    Notif::statusChanged($owned['request_by_knrp'], $id, $newStatus);
+                    Notif::notifyStatusTransition($owned, $newStatus, $_SESSION['knrp'], $welderId);
                     AuditLog::statusChange('fabrication_request', $id, $owned['status'], $newStatus);
-                    $this->setFlash("Status pekerjaan berhasil diubah menjadi \"$newStatus\".", 'success');
+                    $this->setFlash("Status pekerjaan berhasil diubah menjadi \"$newStatus\" (" . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
                 } else {
                     $this->setFlash('Status pekerjaan tidak valid atau tidak dapat diubah.', 'danger');
                 }
@@ -90,8 +90,9 @@ class WelderController extends Controller
                 ])) {
                     AuditLog::update('fabrication_request', $id, ['result_photo' => $owned['result_photo'] ?? null], [
                         'result_photo' => $newResultPhoto ?? null,
+                        'updated_at'   => Security::nowDateTime(),
                     ]);
-                    $this->setFlash('Foto hasil pengerjaan berhasil diperbarui.', 'success');
+                    $this->setFlash('Foto hasil pengerjaan berhasil diperbarui (' . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
                 } else {
                     if ($newResultPhoto !== null) {
                         Security::deleteFile($newResultPhoto);

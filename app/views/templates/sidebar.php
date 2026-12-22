@@ -115,7 +115,7 @@ $role = $_SESSION['role'] ?? 'user';
             ?>
             <div class="dropdown position-relative">
                 <button class="btn btn-sm btn-outline-secondary position-relative" id="notifToggle" title="Notifikasi"
-                    data-bs-toggle="dropdown" aria-expanded="false"
+                    data-bs-toggle="dropdown" aria-expanded="false" data-baseurl="<?= BASEURL ?>"
                     style="border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--ind-border); color: var(--ind-text);">
                     <i class="fas fa-bell"></i>
                     <?php if ($notifCount > 0): ?>
@@ -125,15 +125,17 @@ $role = $_SESSION['role'] ?? 'user';
                         </span>
                     <?php endif; ?>
                 </button>
-                <div class="dropdown-menu dropdown-menu-end shadow p-0 border" style="width: 330px; max-width: 92vw; border-radius: 14px; overflow: hidden;">
+                <div class="dropdown-menu dropdown-menu-end shadow p-0 border" style="width: 340px; max-width: 92vw; border-radius: 14px; overflow: hidden;">
                     <div class="d-flex align-items-center justify-content-between px-3 py-2 bg-light border-bottom">
                         <span class="fw-bold small">Notifikasi</span>
+                        <span id="notifHeaderActions">
                         <?php if ($notifCount > 0): ?>
                             <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-success fw-semibold"
                                 id="markAllNotifBtn" data-baseurl="<?= BASEURL ?>" style="font-size: 0.78rem;">
                                 Tandai semua dibaca
                             </button>
                         <?php endif; ?>
+                        </span>
                     </div>
                     <ul class="list-unstyled mb-0" id="notifDropdownList" style="max-height: 300px; overflow-y: auto;">
                         <?php if ($unreadNotifs): ?>
@@ -142,8 +144,8 @@ $role = $_SESSION['role'] ?? 'user';
                                     <div class="px-3 py-2">
                                         <strong class="d-block small text-dark"><?= Security::e($notif['title'] ?? 'Pembaruan') ?></strong>
                                         <span class="small text-muted d-block"><?= Security::e($notif['message'] ?? '') ?></span>
-                                        <small class="text-secondary" style="font-size: 0.7rem;">
-                                            <i class="far fa-clock me-1"></i><?= !empty($notif['created_at']) ? date('d M H:i', strtotime($notif['created_at'])) : '' ?>
+                                        <small class="text-secondary" style="font-size: 0.7rem; font-variant-numeric: tabular-nums;">
+                                            <i class="far fa-clock me-1"></i><?= !empty($notif['created_at']) ? Security::formatDateTime($notif['created_at'], '', true) : '' ?>
                                         </small>
                                     </div>
                                 </li>
