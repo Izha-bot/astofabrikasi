@@ -70,6 +70,11 @@ function get_db_connection(): mysqli
     }
 
     $conn->set_charset(DB_CHARSET);
+    try {
+        @$conn->query("SET time_zone = '+07:00'");
+    } catch (\Throwable $e) {
+        // Biarkan timezone default server jika hosting membatasi SET time_zone
+    }
     $connection = $conn;
     return $connection;
 }

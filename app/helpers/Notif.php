@@ -21,17 +21,38 @@ class Notif
             return false;
         }
 
-        $db = self::getDb();
-        $db->query("INSERT INTO notifications (user_knrp, title, message, type, link, is_read, created_at)
-                     VALUES (:user_knrp, :title, :message, :type, :link, 0, :created_at)");
-        $db->bind('user_knrp', $targetKnrp);
-        $db->bind('title', $title);
-        $db->bind('message', $message);
-        $db->bind('type', $type);
-        $db->bind('link', $link);
-        $db->bind('created_at', Security::nowDateTime());
-
         try {
+            $db = self::getDb();
+            $cols = Security::getTableColumns($db->getConnection(), 'notifications');
+            if (empty($cols)) {
+                return false;
+            }
+            $candidates = [
+                'user_knrp'  => $targetKnrp,
+                'title'      => $title,
+                'message'    => $message,
+                'type'       => $type,
+                'link'       => $link,
+                'is_read'    => 0,
+                'created_at' => Security::nowDateTime(),
+            ];
+            $fields = [];
+            $placeholders = [];
+            $binds = [];
+            foreach ($candidates as $col => $val) {
+                if (isset($cols[$col])) {
+                    $fields[] = $col;
+                    $placeholders[] = ':' . $col;
+                    $binds[$col] = $val;
+                }
+            }
+            if (empty($fields)) {
+                return false;
+            }
+            $db->query('INSERT INTO notifications (' . implode(', ', $fields) . ') VALUES (' . implode(', ', $placeholders) . ')');
+            foreach ($binds as $col => $val) {
+                $db->bind($col, $val, $col === 'is_read' ? Database::PARAM_INT : null);
+            }
             return $db->execute();
         } catch (Throwable $e) {
             error_log('Notification Error: ' . $e->getMessage());

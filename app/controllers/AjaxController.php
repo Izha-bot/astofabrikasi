@@ -3,6 +3,10 @@ class AjaxController extends Controller
 {
     public function __construct()
     {
+        if (ob_get_level() === 0) {
+            ob_start();
+        }
+        @ini_set('display_errors', '0');
         header('Content-Type: application/json; charset=utf-8');
         if (!isset($_SESSION['is_logged_in']) || $_SESSION['is_logged_in'] !== true) {
             $this->jsonResponse(['status' => 'error', 'message' => 'Sesi tidak valid. Silakan masuk kembali.'], 401);
@@ -441,14 +445,24 @@ class AjaxController extends Controller
                 $this->jsonResponse(['status' => 'error', 'message' => 'Data atau status tidak valid.'], 422);
             }
 
-            $requestModel->updateStatus($id, $status, $_SESSION['knrp'], $remark !== '' ? $remark : null);
+            $ok = $requestModel->updateStatus($id, $status, $_SESSION['knrp'] ?? null, ($remark !== null && $remark !== '') ? $remark : null);
+            if (!$ok) {
+                error_log('Ajax update_status failed for id=' . $id . ' status=' . $status . ' err=' . $requestModel->getLastError());
+                $this->jsonResponse(['status' => 'error', 'message' => 'Gagal menyimpan perubahan status ke database. Periksa log server atau skema tabel.'], 500);
+            }
+
             $updated = $requestModel->getById($id);
-            Notif::notifyStatusTransition($current, $status, $_SESSION['knrp']);
+            if (!$updated || ($updated['status'] ?? '') !== $status) {
+                error_log('Ajax update_status verification mismatch for id=' . $id . ' expected=' . $status . ' got=' . ($updated['status'] ?? 'NULL'));
+                $this->jsonResponse(['status' => 'error', 'message' => 'Status gagal diverifikasi di database. Pastikan nilai status sesuai skema database hosting.'], 500);
+            }
+
+            Notif::notifyStatusTransition($current, $status, $_SESSION['knrp'] ?? null);
             AuditLog::statusChange('fabrication_request', $id, $current['status'], $status);
             $this->jsonResponse([
                 'status'      => 'success',
-                'message'     => "Status laporan berhasil diubah ke \"$status\" (" . Security::formatDateTime($updated['status_updated_at'] ?? Security::nowDateTime(), '-', true) . ').',
-                'data'        => $updated ? RequestModel::enrichRow($updated) : null,
+                'message'     => "Status laporan berhasil diubah ke \"$status\" (" . Security::formatDateTime($updated['status_updated_at'] ?? ($updated['updated_at'] ?? Security::nowDateTime()), '-', true) . ').',
+                'data'        => RequestModel::enrichRow($updated),
                 'server_time' => Security::formatDateTime(Security::nowDateTime(), '-', true),
             ]);
         } elseif ($action === 'assign_welder') {
@@ -460,14 +474,24 @@ class AjaxController extends Controller
                 $this->jsonResponse(['status' => 'error', 'message' => 'Laporan atau welder tidak ditemukan.'], 422);
             }
 
-            $requestModel->assignWelder($id, $welderId);
+            $ok = $requestModel->assignWelder($id, $welderId);
+            if (!$ok) {
+                error_log('Ajax assign_welder failed for id=' . $id . ' welder_id=' . $welderId . ' err=' . $requestModel->getLastError());
+                $this->jsonResponse(['status' => 'error', 'message' => 'Gagal menugaskan welder ke database. Periksa log server.'], 500);
+            }
+
             $updated = $requestModel->getById($id);
-            Notif::notifyStatusTransition($current, 'Ditugaskan', $_SESSION['knrp'], $welderId);
+            if (!$updated || (int) ($updated['welder_id'] ?? 0) !== $welderId) {
+                error_log('Ajax assign_welder verification mismatch for id=' . $id);
+                $this->jsonResponse(['status' => 'error', 'message' => 'Penugasan welder gagal diverifikasi di database.'], 500);
+            }
+
+            Notif::notifyStatusTransition($current, 'Ditugaskan', $_SESSION['knrp'] ?? null, $welderId);
             AuditLog::statusChange('fabrication_request', $id, $current['status'], 'Ditugaskan');
             $this->jsonResponse([
                 'status'      => 'success',
-                'message'     => "Welder {$welder['nama']} berhasil ditugaskan (" . Security::formatDateTime($updated['assigned_at'] ?? Security::nowDateTime(), '-', true) . ').',
-                'data'        => $updated ? RequestModel::enrichRow($updated) : null,
+                'message'     => "Welder {$welder['nama']} berhasil ditugaskan (" . Security::formatDateTime($updated['assigned_at'] ?? ($updated['updated_at'] ?? Security::nowDateTime()), '-', true) . ').',
+                'data'        => RequestModel::enrichRow($updated),
                 'server_time' => Security::formatDateTime(Security::nowDateTime(), '-', true),
             ]);
         } elseif ($action === 'delete') {

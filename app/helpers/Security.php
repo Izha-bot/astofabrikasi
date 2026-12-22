@@ -30,6 +30,14 @@ class Security
     public static function validateRequest(): bool
     {
         $token = $_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null);
+        if ($token === null && function_exists('getallheaders')) {
+            foreach (getallheaders() as $key => $val) {
+                if (strcasecmp((string) $key, 'X-CSRF-TOKEN') === 0) {
+                    $token = $val;
+                    break;
+                }
+            }
+        }
         return self::validate($token);
     }
 
@@ -177,6 +185,45 @@ class Security
         return is_file($fullPath);
     }
 
+    /**
+     * Mengambil daftar kolom aktual dari sebuah tabel MySQL (di-cache per request).
+     * Berguna di hosting ketika DB user tidak memiliki hak ALTER TABLE atau migrasi belum dijalankan.
+     */
+    public static function getTableColumns(mysqli $conn, string $table, bool $refresh = false): array
+    {
+        static $cache = [];
+        $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        if ($safeTable === '') {
+            return [];
+        }
+        if (!$refresh && isset($cache[$safeTable])) {
+            return $cache[$safeTable];
+        }
+
+        $cols = [];
+        try {
+            $res = @$conn->query("SHOW COLUMNS FROM `{$safeTable}`");
+            if ($res instanceof mysqli_result) {
+                while ($row = $res->fetch_assoc()) {
+                    if (!empty($row['Field'])) {
+                        $cols[(string) $row['Field']] = true;
+                    }
+                }
+                $res->free();
+            }
+        } catch (\Throwable $e) {
+            error_log("getTableColumns({$safeTable}) warning: " . $e->getMessage());
+        }
+
+        $cache[$safeTable] = $cols;
+        return $cols;
+    }
+
+    public static function getRequestColumns(mysqli $conn, bool $refresh = false): array
+    {
+        return self::getTableColumns($conn, 'fabrication_request', $refresh);
+    }
+
     public static function ensureRequestImageColumns(mysqli $conn): void
     {
         static $checked = false;
@@ -186,12 +233,10 @@ class Security
         $checked = true;
 
         try {
-            $res = @$conn->query("SHOW COLUMNS FROM `fabrication_request` LIKE 'result_photo'");
-            if ($res instanceof mysqli_result) {
-                $exists = $res->num_rows > 0;
-                $res->free();
-                if (!$exists) {
-                    @$conn->query("ALTER TABLE `fabrication_request` ADD COLUMN `result_photo` VARCHAR(255) NULL AFTER `photo`");
+            $cols = self::getRequestColumns($conn);
+            if (!empty($cols) && !isset($cols['result_photo'])) {
+                if (@$conn->query("ALTER TABLE `fabrication_request` ADD COLUMN `result_photo` VARCHAR(255) NULL AFTER `photo`")) {
+                    self::getRequestColumns($conn, true);
                 }
             }
         } catch (\Throwable $e) {
@@ -208,29 +253,42 @@ class Security
         $checked = true;
 
         $addedAny = false;
-        $columns = [
+        $definitions = [
             'updated_at' => "ALTER TABLE `fabrication_request` ADD COLUMN `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER `created_at`",
             'started_at' => "ALTER TABLE `fabrication_request` ADD COLUMN `started_at` DATETIME NULL AFTER `assigned_at`",
             'status_updated_at' => "ALTER TABLE `fabrication_request` ADD COLUMN `status_updated_at` DATETIME NULL AFTER `close_date`",
         ];
 
         try {
-            foreach ($columns as $col => $alterSql) {
-                $res = @$conn->query("SHOW COLUMNS FROM `fabrication_request` LIKE '$col'");
-                if ($res instanceof mysqli_result) {
-                    $exists = $res->num_rows > 0;
-                    $res->free();
-                    if (!$exists) {
-                        if (@$conn->query($alterSql)) {
-                            $addedAny = true;
-                        }
+            $cols = self::getRequestColumns($conn);
+            if (empty($cols)) {
+                return;
+            }
+            foreach ($definitions as $col => $alterSql) {
+                if (!isset($cols[$col])) {
+                    if (@$conn->query($alterSql)) {
+                        $addedAny = true;
                     }
                 }
             }
 
             if ($addedAny) {
-                @$conn->query("UPDATE `fabrication_request` SET `updated_at` = COALESCE(`close_date`, `completed_at`, `started_at`, `assigned_at`, `verified_at`, `created_at`)");
-                @$conn->query("UPDATE `fabrication_request` SET `status_updated_at` = COALESCE(`close_date`, `completed_at`, `started_at`, `assigned_at`, `verified_at`, `created_at`) WHERE `status_updated_at` IS NULL");
+                $cols = self::getRequestColumns($conn, true);
+                $coalesceParts = [];
+                foreach (['close_date', 'completed_at', 'started_at', 'assigned_at', 'verified_at', 'created_at'] as $cand) {
+                    if (isset($cols[$cand])) {
+                        $coalesceParts[] = "`{$cand}`";
+                    }
+                }
+                if (!empty($coalesceParts)) {
+                    $expr = 'COALESCE(' . implode(', ', $coalesceParts) . ')';
+                    if (isset($cols['updated_at'])) {
+                        @$conn->query("UPDATE `fabrication_request` SET `updated_at` = {$expr}");
+                    }
+                    if (isset($cols['status_updated_at'])) {
+                        @$conn->query("UPDATE `fabrication_request` SET `status_updated_at` = {$expr} WHERE `status_updated_at` IS NULL");
+                    }
+                }
             }
         } catch (\Throwable $e) {
             error_log('ensureRequestTimestampColumns warning: ' . $e->getMessage());

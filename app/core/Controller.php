@@ -86,9 +86,22 @@ class Controller
 
     protected function jsonResponse(array $payload, int $statusCode = 200)
     {
-        http_response_code($statusCode);
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        if (!headers_sent()) {
+            http_response_code($statusCode);
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
+        }
+        $flags = JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
+        $json = json_encode($payload, $flags);
+        if ($json === false) {
+            error_log('Asto Fabrikasi json_encode failed: ' . json_last_error_msg());
+            $json = '{"status":"error","message":"Gagal memproses respons server (JSON)."}';
+        }
+        echo $json;
         exit;
     }
 

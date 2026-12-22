@@ -6,10 +6,19 @@
 
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
 
-    // Inject CSRF token automatically on all fetch requests
+    // Inject CSRF token, same-origin credentials, and HTTPS upgrade automatically on all fetch requests
     if (window.fetch) {
         const nativeFetch = window.fetch.bind(window);
         window.fetch = function (input, init = {}) {
+            if (typeof input === 'string' && window.location.protocol === 'https:' && input.startsWith('http://')) {
+                try {
+                    const parsed = new URL(input);
+                    if (parsed.host === window.location.host) {
+                        parsed.protocol = 'https:';
+                        input = parsed.toString();
+                    }
+                } catch (_) {}
+            }
             const method = String(init.method || 'GET').toUpperCase();
             const headers = new Headers(init.headers || {});
             if (csrfToken && method !== 'GET' && !headers.has('X-CSRF-TOKEN')) {
@@ -19,6 +28,12 @@
                 init.body.append('csrf_token', csrfToken);
             }
             init.headers = headers;
+            if (!init.credentials) {
+                init.credentials = 'same-origin';
+            }
+            if (method !== 'GET' && !init.cache) {
+                init.cache = 'no-store';
+            }
             return nativeFetch(input, init);
         };
     }

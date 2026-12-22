@@ -20,10 +20,22 @@ class Database
     private $lastResult = null;
     private $affectedRows = 0;
     private $numRows = 0;
+    private $lastError = '';
+    private $lastErrno = 0;
 
     public function __construct()
     {
         $this->conn = get_db_connection();
+    }
+
+    public function getLastError(): string
+    {
+        return $this->lastError;
+    }
+
+    public function getLastErrno(): int
+    {
+        return $this->lastErrno;
     }
 
     public function query($query)
@@ -34,6 +46,8 @@ class Database
         $this->lastResult = null;
         $this->affectedRows = 0;
         $this->numRows = 0;
+        $this->lastError = '';
+        $this->lastErrno = 0;
     }
 
     public function bind($param, $value, $type = null)
@@ -80,7 +94,9 @@ class Database
 
         $this->stmt = $this->conn->prepare($sql);
         if (!$this->stmt) {
-            error_log('Asto Fabrikasi DB prepare failed: [' . $this->conn->errno . '] ' . $this->conn->error . ' | SQL: ' . $sql);
+            $this->lastErrno = (int) $this->conn->errno;
+            $this->lastError = (string) $this->conn->error;
+            error_log('Asto Fabrikasi DB prepare failed: [' . $this->lastErrno . '] ' . $this->lastError . ' | SQL: ' . $sql);
             return false;
         }
 
@@ -90,14 +106,16 @@ class Database
 
         $success = $this->stmt->execute();
         if (!$success) {
-            error_log('Asto Fabrikasi DB execute failed: [' . $this->stmt->errno . '] ' . $this->stmt->error);
+            $this->lastErrno = (int) $this->stmt->errno;
+            $this->lastError = (string) $this->stmt->error;
+            error_log('Asto Fabrikasi DB execute failed: [' . $this->lastErrno . '] ' . $this->lastError . ' | SQL: ' . $sql);
             $this->stmt->close();
             $this->stmt = null;
             return false;
         }
 
         $this->affectedRows = (int) $this->stmt->affected_rows;
-        $result = $this->stmt->get_result();
+        $result = method_exists($this->stmt, 'get_result') ? $this->stmt->get_result() : false;
         if ($result instanceof mysqli_result) {
             $this->lastResult = $result;
             $this->numRows = (int) $result->num_rows;

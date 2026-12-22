@@ -30,7 +30,7 @@
             bulkBar: opts.bulkBarSelector,
             selectedBadge: opts.selectedBadgeSelector,
             bulkCancelBtn: opts.bulkCancelSelector,
-            colspan: opts.colspan || 8,
+            colspan: opts.colspan || 7,
             rowsPerPage: 10,
         });
 
@@ -349,7 +349,45 @@
         });
         document.getElementById('btnRefreshCrudHistory')?.addEventListener('click', loadRecentCrudHistory);
 
-        // Helper for AJAX submit with validation, loading, toast, and instant live sync (no reload!)
+        async function readJsonSafe(res) {
+            const raw = await res.text();
+            try {
+                return JSON.parse(raw);
+            } catch (_) {
+                console.error('ASTO non-JSON response', res.status, raw.slice(0, 300));
+                return {
+                    status: 'error',
+                    message: res.status === 401
+                        ? 'Sesi berakhir. Silakan muat ulang halaman dan login kembali.'
+                        : (res.status === 403
+                            ? 'Akses ditolak atau token keamanan tidak valid. Muat ulang halaman.'
+                            : `Respons server tidak valid (HTTP ${res.status}). Periksa error log hosting.`),
+                };
+            }
+        }
+
+        function patchSingleRowInDom(rowData) {
+            if (!rowData || !rowData.id) return;
+            const existingTr = tbody.querySelector(`tr[data-id="${rowData.id}"]`);
+            if (!existingTr) return;
+            const rowNumEl = existingTr.querySelector('.row-number');
+            const idx = rowNumEl ? Math.max(0, Number(rowNumEl.textContent) - 1) : 0;
+            const tmp = document.createElement('tbody');
+            tmp.innerHTML = buildRowHtml(rowData, idx, true);
+            const newTr = tmp.firstElementChild;
+            if (!newTr) return;
+
+            const oldCb = existingTr.querySelector('input[type="checkbox"]');
+            const newCb = newTr.querySelector('input[type="checkbox"]');
+            if (oldCb && newCb && oldCb.checked) {
+                newCb.checked = true;
+                newTr.classList.add('row-selected');
+            }
+            existingTr.replaceWith(newTr);
+            tableManager.refreshRows();
+        }
+
+        // Helper for AJAX submit with validation, loading, toast, immediate row update, and live sync
         async function submitAjaxForm(form, actionName, modalId, confirmOpts = null) {
             if (!AstoUI.validateForm(form)) return;
             if (confirmOpts) {
@@ -365,9 +403,9 @@
                 if (actionName) fd.set('action', actionName);
 
                 const res = await fetch(`${baseUrl}/ajax/manage_requests`, { method: 'POST', body: fd });
-                const result = await res.json();
+                const result = await readJsonSafe(res);
 
-                if (result.status === 'success') {
+                if (res.ok && result.status === 'success') {
                     window.bootstrap.Modal.getInstance(document.getElementById(modalId))?.hide();
                     if (actionName === 'add') {
                         const prevMonth = form.querySelector('#addMonth')?.value || '';
@@ -377,15 +415,30 @@
                         document.getElementById('addFotoPreviewWrap')?.classList.add('d-none');
                         document.getElementById('addResultFotoPreviewWrap')?.classList.add('d-none');
                     }
+                    if (result.data) {
+                        if (actionName === 'add') {
+                            const emptyRow = tbody.querySelector('.no-data-row');
+                            if (emptyRow) emptyRow.remove();
+                            const tmp = document.createElement('tbody');
+                            tmp.innerHTML = buildRowHtml(result.data, 0, true);
+                            if (tmp.firstElementChild) {
+                                tbody.insertBefore(tmp.firstElementChild, tbody.firstChild);
+                                tableManager.refreshRows();
+                            }
+                        } else {
+                            patchSingleRowInDom(result.data);
+                        }
+                    }
                     AstoUI.toast('success', result.message || 'Berhasil disimpan.');
                     if (liveSync) {
-                        await liveSync.syncNow(true);
-                        liveSync.broadcastChange({ action: actionName });
+                        liveSync.broadcastChange({ action: actionName, id: result.data?.id || null });
+                        liveSync.syncNow(true);
                     }
                 } else {
                     AstoUI.toast('error', result.message || 'Gagal menyimpan data.');
                 }
             } catch (err) {
+                console.error('ASTO submitAjaxForm error:', err);
                 AstoUI.toast('error', 'Terjadi kesalahan koneksi ke server.');
             } finally {
                 AstoUI.setButtonLoading(btn, false);

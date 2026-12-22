@@ -222,24 +222,30 @@ class AdminController extends Controller
                 $remark = isset($_POST['remark']) ? trim($_POST['remark']) : null;
                 if ($id && $status) {
                     $current = $requestModel->getById($id);
-                    $requestModel->updateStatus($id, $status, $_SESSION['knrp'], $remark !== '' ? $remark : null);
-                    if ($current) {
+                    $ok = $requestModel->updateStatus($id, $status, $_SESSION['knrp'], ($remark !== null && $remark !== '') ? $remark : null);
+                    if ($ok && $current) {
                         Notif::notifyStatusTransition($current, $status, $_SESSION['knrp']);
                         AuditLog::statusChange('fabrication_request', $id, $current['status'], $status);
+                        $this->setFlash('Status permohonan berhasil diperbarui (' . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
+                    } else {
+                        error_log('AdminController update_status failed for id=' . $id . ' err=' . $requestModel->getLastError());
+                        $this->setFlash('Gagal memperbarui status permohonan di database.', 'danger');
                     }
-                    $this->setFlash('Status permohonan berhasil diperbarui (' . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
                 }
             } elseif ($action === 'assign_welder') {
                 $id = (int) ($_POST['id'] ?? 0);
                 $welderId = (int) ($_POST['welder_id'] ?? 0);
                 if ($id && $welderId) {
                     $current = $requestModel->getById($id);
-                    $requestModel->assignWelder($id, $welderId);
-                    if ($current) {
+                    $ok = $requestModel->assignWelder($id, $welderId);
+                    if ($ok && $current) {
                         Notif::notifyStatusTransition($current, 'Ditugaskan', $_SESSION['knrp'], $welderId);
                         AuditLog::statusChange('fabrication_request', $id, $current['status'], 'Ditugaskan');
+                        $this->setFlash('Welder berhasil ditugaskan (' . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
+                    } else {
+                        error_log('AdminController assign_welder failed for id=' . $id . ' err=' . $requestModel->getLastError());
+                        $this->setFlash('Gagal menugaskan welder di database.', 'danger');
                     }
-                    $this->setFlash('Welder berhasil ditugaskan (' . Security::formatDateTime(Security::nowDateTime(), '-', true) . ').', 'success');
                 }
             } elseif ($action === 'delete_request') {
                 $id = (int) ($_POST['id'] ?? 0);
